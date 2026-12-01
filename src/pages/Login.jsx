@@ -1,4 +1,5 @@
 import {uiTitle} from '../components/actionTheme.mjs';
+import {registerQuickWords} from '../production/quickWords.mjs';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { DSInput, BtnPrimary } from "../components/controls";
 
 export default function Login() {
   const { t, i18n } = useTranslation();
+  registerQuickWords(i18n);
 
   useEffect(() => {
     try {
@@ -26,6 +28,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword,setShowPassword]=useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleLogin = async (e) => {
@@ -107,7 +110,7 @@ export default function Login() {
 
           <label className="login-label">{t("password") || "Password"}</label>
           <DSInput
-            type="password"
+            type={showPassword?'text':'password'}
             name="password"
             autoComplete="current-password"
             placeholder={t("password_placeholder") || "Password"}
@@ -115,6 +118,7 @@ export default function Login() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
+          <label style={{display:'flex',alignItems:'center',gap:8,color:'#A0AEC0',marginTop:10}}><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/>{t('qp_show_password')}</label>
           <BtnPrimary intent="confirm" type="submit" disabled={busy} style={{ width: "100%", marginTop: 12 }}>
             {busy ? (t("loading") || "Cargando...") : (t("signIn") || "Sign In")}
           </BtnPrimary>

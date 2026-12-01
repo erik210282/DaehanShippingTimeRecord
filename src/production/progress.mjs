@@ -72,16 +72,23 @@ export function dashboardTable(runs,checkpoints,day,now=new Date(),endDay=day){
   const quantity=Number(latest?.quantity??run.period_quantity??run.latest_quantity??0);
   const measuredAt=at?new Date(at):new Date(end),measured=runHours(run,measuredAt),expected=adjustedTarget(run,measuredAt),hours=runHours(run,new Date(end));
   // Ordinal positions preserve every capture, even when several fall in the same time window.
-  const scheduleEnd=start+(captures.length+2)*7200000+(run.downtime_events||[]).filter(d=>d.type==='lunch').reduce((sum,d)=>sum+Math.max(0,new Date(d.end_at)-new Date(d.start_at)),0);
+  const scheduleEnd=Math.max(start+(captures.length+2)*7200000+(run.downtime_events||[]).filter(d=>d.type==='lunch').reduce((sum,d)=>sum+Math.max(0,new Date(d.end_at)-new Date(d.start_at)),0),...captures.filter(c=>c.report_slot_at).map(c=>new Date(c.report_slot_at).getTime()+7200000));
   const schedule=reportingCuts(run,scheduleEnd,false);
+  const cells=[Number(initial?.quantity??0)],recordedTimes=[new Date(start)],labelTimes=[new Date(start)];let cursor=1;
+  for(const capture of captures.filter(c=>c!==final)){
+   let index=cursor;
+   if(capture.report_slot_at)index=schedule.reduce((best,time,k)=>k>0&&Math.abs(time-new Date(capture.report_slot_at))<Math.abs(schedule[best]-new Date(capture.report_slot_at))?k:best,1);
+   while(cells[index]!=null)index++;
+   while(cells.length<=index){cells.push(null);recordedTimes.push(null);labelTimes.push(null);}
+   cells[index]=Number(capture.quantity);recordedTimes[index]=new Date(capture.recorded_at);labelTimes[index]=new Date(capture.report_slot_at||capture.recorded_at);cursor=index+1;
+  }
   return {run,latest,quantity,efficiency:expected==null?null:expected>0?quantity*100/expected:0,average:measured.working>0?quantity/measured.working:0,target:run.shift_target===null?null:Number(run.shift_target||0)/effectiveShiftHours(run.shift_hours),expected,...hours,
-   cells:[Number(initial?.quantity??0),...captures.filter(c=>c!==final).map(c=>Number(c.quantity))],
-   recordedTimes:[new Date(start),...captures.filter(c=>c!==final).map(c=>new Date(c.recorded_at))],
+   cells,recordedTimes,labelTimes,assignedSlots:captures.some(c=>c.report_slot_at),
    final,scheduledTimes:schedule.map(at=>new Date(at))};
  });
  const count=Math.max(...rows.map(row=>row.cells.length)),hasFinal=rows.some(row=>row.final);
- for(const row of rows){while(row.cells.length<count){row.cells.push(null);row.recordedTimes.push(null);}if(hasFinal){row.cells.push(row.final?Number(row.final.quantity):null);row.recordedTimes.push(row.final?new Date(row.final.recorded_at):null);}}
- const columns=Array.from({length:count+(hasFinal?1:0)},(_,index)=>{const times=rows.map(row=>row.recordedTimes[index]?.getTime()).filter(at=>at!=null);return {index,final:hasFinal&&index===count,time:times.length&&times.every(at=>at===times[0])?new Date(times[0]):null};});
+ for(const row of rows){while(row.cells.length<count){row.cells.push(null);row.recordedTimes.push(null);row.labelTimes.push(null);}if(hasFinal){row.cells.push(row.final?Number(row.final.quantity):null);row.recordedTimes.push(row.final?new Date(row.final.recorded_at):null);row.labelTimes.push(row.final?new Date(row.final.recorded_at):null);}}
+ const columns=Array.from({length:count+(hasFinal?1:0)},(_,index)=>{const times=rows.map(row=>row.labelTimes[index]?.getTime()??(row.assignedSlots&&!(hasFinal&&index===count)?row.scheduledTimes[index]?.getTime():null)).filter(at=>at!=null);return {index,final:hasFinal&&index===count,time:times.length&&times.every(at=>at===times[0])?new Date(times[0]):null};});
 
  return {columns,rows};
 }

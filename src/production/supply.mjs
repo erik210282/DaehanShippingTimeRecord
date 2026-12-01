@@ -90,24 +90,27 @@ export function plannedStation(snapshot, stationCode, date) {
 }
 
 export function workstationOptions(stations, snapshot, date, selected, separatorLabel) {
+ const preferred = new Map((snapshot.preferred_stations || []).map((row,index)=>[row.station_code,index]));
+ const mine = [];
  const scheduled = [];
  const other = [];
  for (const station of stations) {
   if (!station.active && station.code !== selected) continue;
   const option = {value: station.code, label: [station.code, station.name].filter(Boolean).join(' · ')};
   const running = (snapshot.runs || []).some(run =>
-   run.station_code === station.code && !run.closed_at && !run.deleted_at && Number(run.planned_hours) > 0 && localDate(run.started_at) === date
+   run.station_code === station.code && !run.closed_at && !run.deleted_at
   );
-  const group = running || plannedStation(snapshot, station.code, date) ? scheduled : other;
+  const group = preferred.has(station.code) ? mine : running || plannedStation(snapshot, station.code, date) ? scheduled : other;
   group.push(option);
  }
- if (!scheduled.length || !other.length) return [...scheduled, ...other];
- return [...scheduled, {
-  value: '__workstation_schedule_separator__',
-  label: '┄┄┄ ' + separatorLabel + ' ┄┄┄',
-  isDisabled: true,
-  disabled: true,
- }, ...other];
+ mine.sort((a,b)=>preferred.get(a.value)-preferred.get(b.value));
+ const options=[];
+ for(const [name,group] of [['mine',mine],['scheduled',scheduled],['other',other]]){
+  if(!group.length)continue;
+  if(options.length)options.push({value:name==='other'?'__workstation_schedule_separator__':'__workstation_personal_separator__',label:name==='other'?'┄┄┄ '+separatorLabel+' ┄┄┄':'┄┄┄┄┄┄┄┄┄',isDisabled:true,disabled:true});
+  options.push(...group);
+ }
+ return options;
 }
 
 export function loadableRawIds(data,stations,items,stationCode){

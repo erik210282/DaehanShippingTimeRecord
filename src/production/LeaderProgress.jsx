@@ -1,0 +1,53 @@
+import React,{useEffect,useRef,useState} from 'react';
+import Modal from 'react-modal';
+import {useTranslation} from 'react-i18next';
+import {CatalogInput,CatalogSelect as Select} from '../components/SharedCatalogFields';
+import {BtnPrimary,BtnSecondary} from '../components/controls';
+import {ProductionClockInput} from '../components/ProductionCaptureFields';
+import {productionRpc} from './commit';
+import {workstationOptions} from './supply.mjs';
+import {useQuickProducts} from './useQuickProducts';
+import {useDowntimeCodes} from './useDowntimeCodes';
+import {registerQuickWords} from './quickWords.mjs';
+import i18n from '../i18n/i18n';
+registerQuickWords(i18n);
+const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
+const newId=()=>crypto.randomUUID();
+export default function LeaderProgress({stations,schedule,onSaved}){
+ const {t}=useTranslation(),[station,setStation]=useState(''),[quantities,setQuantities]=useState({}),[version,setVersion]=useState(0),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState(''),[downtime,setDowntime]=useState(false);
+ const context=useQuickProducts(station,version),lock=useRef(false);
+ function reset(){setStation('');setQuantities({});setError('');setStatus('');setRequest(newId());}
+ async function save(e){e.preventDefault();if(lock.current||context.loading)return;lock.current=true;setBusy(true);setError('');setStatus('');try{
+  const {error}=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),products:context.products.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});
+  if(error)throw error;
+  setStatus(t('qp_saved'));setQuantities({});setVersion(v=>v+1);setRequest(newId());onSaved?.();
+ }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
+ return <section className="card production-report-surface"><div className="report-actions"><h2>{t('qp_title')}</h2><BtnSecondary intent="neutral" onClick={()=>setDowntime(true)} disabled={busy}>{t('qp_downtime')}</BtnSecondary></div>
+  <form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
+   <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>{setStation(value);setQuantities({});setRequest(newId());setError('');setStatus('');}} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+   {context.loading&&<p role="status">{t('loading')}</p>}
+   {(error||context.error)&&<p role="alert">{error||t(context.error,{defaultValue:t('pr_load_error')})}</p>}
+   {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t('qp_no_products')}</p>}
+   <div className="live-form-grid">{context.products.map(p=><CatalogInput key={p.item_id} required preserveLabel type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={p.part_number+' · '+p.name} value={quantities[p.item_id]??''} onChange={e=>{setQuantities(q=>({...q,[p.item_id]:e.target.value.replace(/\D/g,'').slice(0,12)}));setRequest(newId());setStatus('');}}/>)}</div>
+  </fieldset><div className="report-actions"><BtnPrimary type="submit" intent="confirm" disabled={busy||context.loading||!context.products.length||!!context.error}>{t('save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={reset}>{t('cancel')}</BtnSecondary></div></form>
+  {status&&<p role="status">{status}</p>}
+  {downtime&&<QuickDowntime stations={stations} schedule={schedule} initialStation={station} onClose={()=>setDowntime(false)} onSaved={()=>{setStatus(t('qp_downtime_saved'));onSaved?.();}}/>}
+ </section>;
+}
+function QuickDowntime({stations,schedule,initialStation,onClose,onSaved}){
+ const {t}=useTranslation(),{codes,error:codeError}=useDowntimeCodes();
+ const [station,setStation]=useState(initialStation),[ids,setIds]=useState([]),[code,setCode]=useState(''),[minutes,setMinutes]=useState('15'),[time,setTime]=useState(()=>new Date(Date.now()-900000).toTimeString().slice(0,5)),[pieces,setPieces]=useState(''),[notes,setNotes]=useState(''),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const context=useQuickProducts(station),lock=useRef(false);useEffect(()=>{setIds(context.products.map(p=>p.item_id));},[context.products]);
+ function change(set,value){set(value);setRequest(newId());}
+ async function save(e){e.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
+  const {error}=await productionRpc('production_quick_save',{p_data:{id:request,action:'downtime',station_code:station,item_ids:ids,code_id:code,start_time:time,minutes,affected_pieces:pieces,notes,timezone:zone()}});if(error)throw error;onSaved();onClose();
+ }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
+ return <Modal isOpen contentLabel={t('qp_downtime')} onRequestClose={()=>!busy&&onClose()} style={{overlay:{zIndex:11000,background:'#0f172a99'},content:{inset:'5vh max(12px, calc((100vw - 760px) / 2))',overflow:'auto'}}}><h2>{t('qp_downtime')}</h2><form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
+  <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>change(setStation,value)} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+  <Select disabled={busy} multi label={t('qp_parts')} value={ids} onChange={value=>change(setIds,value)} options={context.products.map(p=>({value:p.item_id,label:p.part_number+' · '+p.name}))}/>
+  <Select disabled={busy} label={t('qp_code')} value={code} onChange={value=>change(setCode,value)} options={codes.filter(c=>c.active&&!c.fixed_type).map(c=>({value:c.id,label:c.code+' · '+c.name}))}/>
+  <div className="live-form-grid"><ProductionClockInput label={t('qp_start')} value={time} onChange={value=>change(setTime,value)}/><CatalogInput required type="number" min="0.01" max="1440" step="any" label={t('qp_minutes')} value={minutes} onChange={e=>change(setMinutes,e.target.value)}/></div>
+  <CatalogInput label={t('qp_pieces')} inputMode="numeric" pattern="[0-9]{0,12}" value={pieces} onChange={e=>change(setPieces,e.target.value.replace(/\D/g,'').slice(0,12))}/>
+  <CatalogInput label={t('qp_notes')} maxLength={2000} value={notes} onChange={e=>change(setNotes,e.target.value)}/>
+ </fieldset>{(error||context.error||codeError)&&<p role="alert">{error||t(context.error||codeError,{defaultValue:t('pr_load_error')})}</p>}<div className="report-actions"><BtnPrimary intent="confirm" type="submit" disabled={busy||context.loading||!ids.length||!code||!!context.error||!!codeError}>{t('save')}</BtnPrimary><BtnSecondary intent="danger" type="button" disabled={busy} onClick={onClose}>{t('cancel')}</BtnSecondary></div></form></Modal>;
+}

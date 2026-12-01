@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {workstationOptions} from '../src/production/supply.mjs';
+import {dashboardTable} from '../src/production/progress.mjs';
+const stations=['A','B','C'].map(code=>({code,name:code,active:true}));
+const opts=workstationOptions(stations,{preferred_stations:[{station_code:'C'}],runs:[{station_code:'B',started_at:'2026-11-30T18:00:00Z',closed_at:null}]},'2026-12-01','','Other');
+assert.deepEqual(opts.filter(o=>!o.disabled).map(o=>o.value),['C','B','A']);assert.equal(opts.filter(o=>o.disabled).length,2);
+const start=new Date(2026,11,1,6),actual=new Date(2026,11,1,9),slot8=new Date(2026,11,1,8),slot10=new Date(2026,11,1,10);
+const run={id:'run',station_code:'A',item_id:'part',started_at:start.toISOString(),shift_hours:8,shift_target:null,downtime_events:[],latest_at:actual.toISOString(),latest_quantity:10};
+let table=dashboardTable([run],[{id:'1',run_id:'run',recorded_at:actual.toISOString(),report_slot_at:slot8.toISOString(),quantity:10}],'2026-12-01',actual);
+assert.deepEqual(table.rows[0].cells,[0,10]);assert.equal(table.columns[1].time.getTime(),+slot8);assert.equal(table.rows[0].recordedTimes[1].getTime(),+actual);
+table=dashboardTable([run],[{id:'2',run_id:'run',recorded_at:actual.toISOString(),report_slot_at:slot10.toISOString(),quantity:20}],'2026-12-01',actual);
+assert.deepEqual(table.rows[0].cells,[0,null,20]);assert.equal(table.columns[1].time.getTime(),+slot8);assert.equal(table.columns[2].time.getTime(),+slot10);
+console.log('PASS personalized station order, active overnight stations, report cuts independent of real capture time and empty earlier cuts');
