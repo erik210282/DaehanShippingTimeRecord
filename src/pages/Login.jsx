@@ -109,8 +109,10 @@ export default function Login() {
           />
 
           <label className="login-label">{t("password") || "Password"}</label>
+          <div style={{position:'relative'}}>
           <DSInput
             type={showPassword?'text':'password'}
+            style={{paddingRight:52}}
             name="password"
             autoComplete="current-password"
             placeholder={t("password_placeholder") || "Password"}
@@ -118,7 +120,10 @@ export default function Login() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-          <label style={{display:'flex',alignItems:'center',gap:8,color:'#A0AEC0',marginTop:10}}><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/>{t('qp_show_password')}</label>
+          <button type="button" aria-label={t(showPassword?'qp_hide_password':'qp_show_password')} aria-pressed={showPassword} onMouseDown={e=>e.preventDefault()} onClick={()=>setShowPassword(value=>!value)} style={{position:'absolute',right:2,top:0,height:44,width:44,display:'flex',alignItems:'center',justifyContent:'center',padding:0,border:0,borderRadius:8,background:'transparent',color:'#A0AEC0',cursor:'pointer'}}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>{showPassword&&<path d="m3 3 18 18"/>}</svg>
+          </button>
+          </div>
           <BtnPrimary intent="confirm" type="submit" disabled={busy} style={{ width: "100%", marginTop: 12 }}>
             {busy ? (t("loading") || "Cargando...") : (t("signIn") || "Sign In")}
           </BtnPrimary>
