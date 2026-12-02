@@ -1,4 +1,5 @@
-import {closingProducts,quickFinishSubmission} from './quickFinish.mjs';
+import {closingProducts,closingStationOptions,quickFinishSubmission} from './quickFinish.mjs';
+import {formatTimeInput} from './capture.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import Modal from 'react-modal';
 import {useTranslation} from 'react-i18next';
@@ -16,17 +17,21 @@ const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
 const newId=()=>crypto.randomUUID();
 export default function LeaderProgress({stations,schedule,onSaved,onClose,initialStation='',finishing=false,runs=[],items=[]}){
  const {t}=useTranslation(),[station,setStation]=useState(''),[quantities,setQuantities]=useState({}),[version,setVersion]=useState(0),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('');
+ const [finishTime,setFinishTime]=useState(()=>new Date().toTimeString().slice(0,5));
  const loaded=useQuickProducts(finishing?'':station,version),context=finishing?{products:closingProducts(runs,items,station),loading:false,error:''}:loaded,lock=useRef(false),pending=useRef(null);
  useEffect(()=>{setStation(initialStation);},[initialStation]);
  function reset(){setStation('');setQuantities({});setError('');setStatus('');setRequest(newId());}
  async function save(e){e.preventDefault();if(lock.current||context.loading)return;lock.current=true;setBusy(true);setError('');setStatus('');try{
-  let response;if(finishing){if(pending.current?.key!==request){const result=quickFinishSubmission(context.products,quantities,request,newId);if(result.error)throw Error(result.error);pending.current={key:request,...result};}response=await productionRpc('production_live_action',{p_action:pending.current.action,p_data:pending.current.payload});}else response=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),products:context.products.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});const {error}=response;
+  let response;if(finishing){if(pending.current?.key!==request){const result=quickFinishSubmission(context.products,quantities,request,newId,new Date(),finishTime);if(result.error)throw Error(result.error);pending.current={key:request,...result};}response=await productionRpc('production_live_action',{p_action:pending.current.action,p_data:pending.current.payload});}else response=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),products:context.products.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});const {error}=response;
   if(error)throw error;
   setStatus(t('qp_saved'));setQuantities({});setVersion(v=>v+1);setRequest(newId());onSaved?.();onClose?.();
  }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
  return <section className="production-report-surface" style={{padding:24}}><h2>{t(finishing?'qp_close_line':'qp_title')}</h2>
   <form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
-   <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>{setStation(value);setQuantities({});setRequest(newId());setError('');setStatus('');}} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+   <div style={finishing?{display:'grid',gridTemplateColumns:'minmax(0,1fr) 104px',gap:12,alignItems:'start'}:undefined}>
+   <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>{setStation(value);setQuantities({});setRequest(newId());setError('');setStatus('');}} options={finishing?closingStationOptions(stations,schedule,runs,station,t('ps_unscheduled_stations')):workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+   {finishing&&<CatalogInput required label={t('pl_finish_time')} value={finishTime} inputMode="numeric" maxLength={5} pattern="([01][0-9]|2[0-3]):[0-5][0-9]" onChange={e=>{setFinishTime(formatTimeInput(e.target.value));setRequest(newId());setError('');}}/>}
+   </div>
    {context.loading&&<p role="status">{t('loading')}</p>}
    {(error||context.error)&&<p role="alert">{error||t(context.error,{defaultValue:t('pr_load_error')})}</p>}
    {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t(finishing?'qp_no_open_line':'qp_no_products')}</p>}

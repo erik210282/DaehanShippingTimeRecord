@@ -13,7 +13,6 @@
 .production-report-surface .progress-summary-table :is(th,td):last-child{width:1%;min-width:365px}
 .progress-summary-table .live-row-actions{flex-wrap:nowrap!important;gap:6px}
 html body #root .progress-summary-table button[data-ui-intent]{white-space:nowrap;flex-shrink:0;font-size:12px!important;padding:8px 10px!important}
-html body #root .quick-close-line{background:#fff!important;color:#b91c1c!important;border:1px solid #dc2626!important}
 .report-toolbar>.report-actions.progress-capture-actions{display:flex!important;flex-wrap:wrap;max-width:100%;margin:0}
 @media(max-width:600px){.report-toolbar>.report-actions.progress-capture-actions{flex-direction:column;align-items:stretch;flex-basis:100%;width:100%}.progress-capture-actions>button{max-width:100%;white-space:normal}}
 .report-row-actions{margin:0;gap:6px}.report-filters-parameters{grid-template-columns:150px 150px minmax(190px,1fr) minmax(200px,1.2fr) minmax(160px,1fr)}
