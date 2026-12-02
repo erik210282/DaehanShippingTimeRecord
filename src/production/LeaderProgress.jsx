@@ -1,3 +1,4 @@
+import {closingProducts,quickFinishSubmission} from './quickFinish.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import Modal from 'react-modal';
 import {useTranslation} from 'react-i18next';
@@ -13,24 +14,24 @@ import i18n from '../i18n/i18n';
 registerQuickWords(i18n);
 const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
 const newId=()=>crypto.randomUUID();
-export default function LeaderProgress({stations,schedule,onSaved,onClose,initialStation=''}){
+export default function LeaderProgress({stations,schedule,onSaved,onClose,initialStation='',finishing=false,runs=[],items=[]}){
  const {t}=useTranslation(),[station,setStation]=useState(''),[quantities,setQuantities]=useState({}),[version,setVersion]=useState(0),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('');
- const context=useQuickProducts(station,version),lock=useRef(false);
+ const loaded=useQuickProducts(finishing?'':station,version),context=finishing?{products:closingProducts(runs,items,station),loading:false,error:''}:loaded,lock=useRef(false),pending=useRef(null);
  useEffect(()=>{setStation(initialStation);},[initialStation]);
  function reset(){setStation('');setQuantities({});setError('');setStatus('');setRequest(newId());}
  async function save(e){e.preventDefault();if(lock.current||context.loading)return;lock.current=true;setBusy(true);setError('');setStatus('');try{
-  const {error}=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),products:context.products.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});
+  let response;if(finishing){if(pending.current?.key!==request){const result=quickFinishSubmission(context.products,quantities,request,newId);if(result.error)throw Error(result.error);pending.current={key:request,...result};}response=await productionRpc('production_live_action',{p_action:pending.current.action,p_data:pending.current.payload});}else response=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),products:context.products.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});const {error}=response;
   if(error)throw error;
   setStatus(t('qp_saved'));setQuantities({});setVersion(v=>v+1);setRequest(newId());onSaved?.();onClose?.();
  }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
- return <section className="production-report-surface" style={{padding:24}}><h2>{t('qp_title')}</h2>
+ return <section className="production-report-surface" style={{padding:24}}><h2>{t(finishing?'qp_close_line':'qp_title')}</h2>
   <form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
    <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>{setStation(value);setQuantities({});setRequest(newId());setError('');setStatus('');}} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
    {context.loading&&<p role="status">{t('loading')}</p>}
    {(error||context.error)&&<p role="alert">{error||t(context.error,{defaultValue:t('pr_load_error')})}</p>}
-   {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t('qp_no_products')}</p>}
+   {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t(finishing?'qp_no_open_line':'qp_no_products')}</p>}
    <div className="live-form-grid">{context.products.map(p=><CatalogInput key={p.item_id} required preserveLabel type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={p.part_number+' · '+p.name} value={quantities[p.item_id]??''} onChange={e=>{setQuantities(q=>({...q,[p.item_id]:e.target.value.replace(/\D/g,'').slice(0,12)}));setRequest(newId());setStatus('');}}/>)}</div>
-  </fieldset><div className="report-actions"><BtnPrimary type="submit" intent="confirm" disabled={busy||context.loading||!context.products.length||!!context.error}>{t('save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={onClose||reset}>{t('cancel')}</BtnSecondary></div></form>
+  </fieldset><div className="report-actions"><BtnPrimary type="submit" intent={finishing?'danger':'confirm'} disabled={busy||context.loading||!context.products.length||!!context.error}>{t(finishing?'pl_close_run':'save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={onClose||reset}>{t('cancel')}</BtnSecondary></div></form>
   {status&&<p role="status">{status}</p>}
  </section>;
 }
