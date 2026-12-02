@@ -7,6 +7,8 @@
 .report-filters .catalog-field>div>div{min-height:38px;box-sizing:border-box}
 .report-filters .catalog-checkbox{grid-column:auto;align-self:end;min-height:38px!important;margin:0;font-weight:500}
 .report-actions,.report-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
+.report-toolbar>.report-actions.progress-capture-actions{display:flex!important;flex-wrap:wrap;max-width:100%;margin:0}
+@media(max-width:600px){.report-toolbar>.report-actions.progress-capture-actions{flex-direction:column;align-items:stretch;flex-basis:100%;width:100%}.progress-capture-actions>button{max-width:100%;white-space:normal}}
 .report-row-actions{margin:0;gap:6px}.report-filters-parameters{grid-template-columns:150px 150px minmax(190px,1fr) minmax(200px,1.2fr) minmax(160px,1fr)}
 .production-report-surface .live-page-header{gap:12px;flex-wrap:wrap}
 .production-report-surface .live-page-header>div:first-child{flex:1 1 438px}
