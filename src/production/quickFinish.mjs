@@ -3,7 +3,7 @@ export function closingStationOptions(stations,snapshot,runs,selected,separatorL
  const merged=[...new Map([...(snapshot.runs||[]),...runs].map(r=>[r.id||r.station_code+':'+r.item_id,r])).values()];
  const open=merged.filter(r=>!r.closed_at&&!r.deleted_at&&(!r.started_at||new Date(r.started_at)<=now));
  const codes=new Set(open.map(r=>r.station_code));
- return workstationOptions(stations,{...snapshot,runs:open,schedules:[],preferred_stations:(snapshot.preferred_stations||[]).filter(s=>codes.has(s.station_code))},'',selected,separatorLabel);
+ return workstationOptions(stations,{...snapshot,runs:open,schedules:[],preferred_stations:(snapshot.preferred_stations||[]).filter(s=>codes.has(s.station_code))},'',selected,separatorLabel,now);
 }
 export function closingProducts(runs,items,station,now=new Date()){
  return runs.filter(r=>r.station_code===station&&!r.closed_at&&!r.deleted_at&&r.can_continue!==false&&new Date(r.started_at)<=now).map(r=>{

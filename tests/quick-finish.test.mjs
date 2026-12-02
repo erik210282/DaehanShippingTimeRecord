@@ -12,8 +12,8 @@ assert.equal(quickFinishSubmission(nightProducts,{night:'125'},'request',()=>'',
 assert.equal(quickFinishSubmission(products,{r1:'125',r2:'150'},'request',()=>'',now,'00:01').error,'pl_finish_invalid');
 console.log('PASS editable finish time, overnight date and invalid time rejection');
 const stations=['C','B','A','D'].map(code=>({code,name:code,active:true}));
-const snapshot={preferred_stations:[{station_code:'C'},{station_code:'A'}],runs:[{id:'stale',station_code:'C'}],schedules:[]};
+const snapshot={preferred_stations:[{station_code:'C',last_at:now.toISOString()},{station_code:'A',last_at:now.toISOString()}],runs:[{id:'stale',station_code:'C'}],schedules:[]};
 const openRuns=[{id:'stale',station_code:'C',closed_at:now.toISOString()},{id:'mine',station_code:'A',started_at:base.started_at},{id:'others',station_code:'B',started_at:base.started_at}];
 assert.deepEqual(closingStationOptions(stations,snapshot,openRuns,'','Other',now).filter(s=>!s.disabled).map(s=>s.value),['A','B','C','D']);
-assert.deepEqual(closingStationOptions(stations,{...snapshot,preferred_stations:[{station_code:'C'}]},openRuns,'','Other',now).filter(s=>!s.disabled).map(s=>s.value),['B','A','C','D']);
+assert.deepEqual(closingStationOptions(stations,{...snapshot,preferred_stations:[{station_code:'C',last_at:now.toISOString()}]},openRuns,'','Other',now).filter(s=>!s.disabled).map(s=>s.value),['B','A','C','D']);
 console.log('PASS personal open lines first, other open lines next, closed historical preferences last');

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {workstationOptions} from '../src/production/supply.mjs';
+import {closingStationOptions} from '../src/production/quickFinish.mjs';
+const now=new Date(2026,11,2,9),yesterday=new Date(2026,11,1,23,59),midnight=new Date(2026,11,2);
+const stations=['A','B','C','D'].map(code=>({code,name:code,active:true}));
+const snapshot={preferred_stations:[{station_code:'A',last_at:yesterday.toISOString()},{station_code:'C',last_at:midnight.toISOString()},{station_code:'D'}],runs:[{id:'b',station_code:'B',started_at:yesterday.toISOString()}]};
+const values=rows=>rows.filter(r=>!r.disabled).map(r=>r.value);
+assert.deepEqual(values(workstationOptions(stations,snapshot,'2026-12-01','','Other',now)),['C','B','A','D']);
+const tomorrow=new Date(2026,11,3,0,0,1);
+assert.deepEqual(values(workstationOptions(stations,snapshot,'','','Other',tomorrow)),['B','A','C','D']);
+const withOpenA={...snapshot,runs:[...snapshot.runs,{id:'a',station_code:'A'}]};
+assert.deepEqual(values(closingStationOptions(stations,withOpenA,[],'','Other',now)),['A','B','C','D']);
+assert.deepEqual(values(workstationOptions(stations,{...snapshot,preferred_stations:[]},'','','Other',now)),['B','A','C','D']);
+console.log('PASS preferences use only today, reset at local midnight, ignore history and leave open lines available');

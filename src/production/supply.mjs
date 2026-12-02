@@ -89,8 +89,9 @@ export function plannedStation(snapshot, stationCode, date) {
  return matches.findLast(plan => plan.startedAt <= new Date()) || matches[0];
 }
 
-export function workstationOptions(stations, snapshot, date, selected, separatorLabel) {
- const preferred = new Map((snapshot.preferred_stations || []).map((row,index)=>[row.station_code,index]));
+export function workstationOptions(stations, snapshot, date, selected, separatorLabel, now=new Date()) {
+ const today=localDate(now);
+ const preferred = new Map((snapshot.preferred_stations || []).filter(row=>Number.isFinite(+new Date(row.last_at))&&localDate(row.last_at)===today).map((row,index)=>[row.station_code,index]));
  const mine = [];
  const scheduled = [];
  const other = [];
