@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {reportActionState} from '../src/production/machineReports.mjs';
+const complete={status:'submitted',production_date:'2026-12-03',start_time:'06:00',end_time:'14:30',people:2,machine_quantity:100,scrap_quantity:0,rework_quantity:0,full_boxes:0};
+assert.equal(reportActionState([{...complete,status:'draft'}]).intent,'danger');
+assert.equal(reportActionState([{...complete,people:0}]).intent,'danger');
+assert.equal(reportActionState([complete]).intent,'warning');
+assert.equal(reportActionState([complete,{...complete,status:'posted'}]).intent,'warning');
+assert.deepEqual(reportActionState([{...complete,status:'posted'}]),{intent:'neutral',detailKey:'pr_details_only'});
+assert.equal(reportActionState([{...complete,status:'posted'}, {...complete,progress_draft:true}]).intent,'danger');
+console.log('PASS incomplete reports red, all unposted groups yellow, posted groups use Details without Review');

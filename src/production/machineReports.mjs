@@ -31,6 +31,10 @@ export function reportNeedsCompletion(report){
  return report.status==='draft'||report.progress_draft||!report.production_date||!report.start_time||!report.end_time||!(Number(report.people)>0)||
  ['machine_quantity','scrap_quantity','rework_quantity','full_boxes'].some(key=>report[key]==null||report[key]==='');
 }
+export function reportActionState(reports=[]){
+ const incomplete=reports.some(reportNeedsCompletion),posted=reports.length>0&&reports.every(report=>report.status==='posted');
+ return {intent:incomplete?'danger':posted?'neutral':'warning',detailKey:posted?'pr_details_only':'pr_details'};
+}
 export function machineReviewState(report,reports,runs=[]){
  const rows=report?machineReviewRows(report,reports,runs):[];
  return {rows,draft:rows.find(row=>row.status==='draft'),
