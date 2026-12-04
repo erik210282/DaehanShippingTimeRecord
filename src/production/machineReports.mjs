@@ -33,7 +33,7 @@ export function reportNeedsCompletion(report){
 }
 export function reportActionState(reports=[]){
  const incomplete=reports.some(reportNeedsCompletion),posted=reports.length>0&&reports.every(report=>report.status==='posted');
- return {intent:incomplete?'danger':posted?'neutral':'warning',detailKey:posted?'pr_details_only':'pr_details'};
+ return {intent:incomplete?'danger':posted?'neutral':'warning',detailKey:posted?'pr_details_only':'pr_needs_review'};
 }
 export function machineReviewState(report,reports,runs=[]){
  const rows=report?machineReviewRows(report,reports,runs):[];

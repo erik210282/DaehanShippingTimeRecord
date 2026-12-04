@@ -4,6 +4,7 @@ const complete={status:'submitted',production_date:'2026-12-03',start_time:'06:0
 assert.equal(reportActionState([{...complete,status:'draft'}]).intent,'danger');
 assert.equal(reportActionState([{...complete,people:0}]).intent,'danger');
 assert.equal(reportActionState([complete]).intent,'warning');
+assert.equal(reportActionState([complete]).detailKey,'pr_needs_review');
 assert.equal(reportActionState([complete,{...complete,status:'posted'}]).intent,'warning');
 assert.deepEqual(reportActionState([{...complete,status:'posted'}]),{intent:'neutral',detailKey:'pr_details_only'});
 assert.equal(reportActionState([{...complete,status:'posted'}, {...complete,progress_draft:true}]).intent,'danger');
