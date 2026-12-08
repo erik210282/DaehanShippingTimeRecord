@@ -30,6 +30,11 @@ begin
  perform public.shipping_join_activity(fixture.activity);
  if (select jsonb_array_length(operadores) from public.actividades_realizadas where id=fixture.activity)<>2 then raise exception 'Repeated click duplicated operator';end if;
  if (select to_jsonb(a)-'operadores'-'updatedAt' from public.actividades_realizadas a where id=fixture.activity)<>fixture.original then raise exception 'Joining changed activity fields';end if;
+ -- An older open screen must not remove a helper during background refresh.
+ update public.actividades_realizadas set operadores=jsonb_build_array(fixture.owner_id::text) where id=fixture.activity;
+ update public.tareas_pendientes set operadores=array[fixture.owner_id::text] where id=fixture.task;
+ if (select jsonb_array_length(operadores) from public.actividades_realizadas where id=fixture.activity)<>2 then raise exception 'Stale activity refresh removed helper';end if;
+ if (select cardinality(operadores) from public.tareas_pendientes where id=fixture.task)<>2 then raise exception 'Stale task refresh removed helper';end if;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000000',true);
  begin perform public.shipping_join_activity(fixture.activity);raise exception 'Expected unauthorized rejection';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub','',true);
@@ -61,7 +66,11 @@ do $test$
 declare fixture record;
 begin
  select * into fixture from qa_shipping_join;
- update public.actividades_realizadas set estado='finalizada' where id=fixture.activity;
+ -- Legacy mobile finish sends the operator list captured before a helper joined.
+ update public.actividades_realizadas set estado='finalizada',operadores=jsonb_build_array(fixture.owner_id::text) where id=fixture.activity;
+ update public.tareas_pendientes set estado='finalizada',operadores=array[fixture.owner_id::text] where id=fixture.task;
+ if (select jsonb_array_length(operadores) from public.actividades_realizadas where id=fixture.activity)<>3 then raise exception 'Legacy finish removed helpers';end if;
+ if (select cardinality(operadores) from public.tareas_pendientes where id=fixture.task)<>3 then raise exception 'Legacy task finish removed helpers';end if;
 end $test$;
 set local role authenticated;
 do $test$
