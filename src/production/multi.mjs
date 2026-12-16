@@ -57,11 +57,12 @@ export function registerMulti(i18n){
 // A complete physical cut set is displayed once; each row keeps its own item ID.
 const cutParts=new Set(['BT05CA100A0FCL2','BT05CA100A0FCL3','BT05CA100A0FCL4']);
 export const cutLabel='BT05CA100A0FCL2-4';
+export const cutDescription='CPT CTR NO.2-4 FAMILY PAD FOAMING';
 export function groupedReportRows(rows=[],items=[],fields=[]){
  const part=r=>r.part_number||items.find(i=>i.id===r.item_id)?.part_number;
  const members=rows.filter(r=>cutParts.has(part(r)));
  const complete=members.length===3&&new Set(members.map(part)).size===3&&fields.every(k=>members.every(r=>String(r[k]??'')===String(members[0][k]??'')));
- return rows.flatMap(r=>complete&&members.includes(r)?r===members[0]?[{...r,groupIds:members.map(m=>m.item_id),groupLabel:cutLabel}]:[]:[{...r,groupIds:[r.item_id]}]);
+ return rows.flatMap(r=>complete&&members.includes(r)?r===members[0]?[{...r,groupIds:members.map(m=>m.item_id),groupLabel:cutLabel+' · '+cutDescription}]:[]:[{...r,groupIds:[r.item_id]}]);
 }
 export function groupQuantity(edit,patch,items){
  const updated=changeDailyShared(edit,patch);
