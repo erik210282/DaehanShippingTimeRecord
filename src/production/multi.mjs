@@ -52,3 +52,26 @@ export function registerMulti(i18n){
  };
  for(const [lang,values] of Object.entries(resources))i18n.addResourceBundle(lang,'translation',values,true,true);
 }
+
+
+// A complete physical cut set is displayed once; each row keeps its own item ID.
+const cutParts=new Set(['BT05CA100A0FCL2','BT05CA100A0FCL3','BT05CA100A0FCL4']);
+export const cutLabel='BT05CA100A0FCL2-4';
+export function groupedReportRows(rows=[],items=[],fields=[]){
+ const part=r=>r.part_number||items.find(i=>i.id===r.item_id)?.part_number;
+ const members=rows.filter(r=>cutParts.has(part(r)));
+ const complete=members.length===3&&new Set(members.map(part)).size===3&&fields.every(k=>members.every(r=>String(r[k]??'')===String(members[0][k]??'')));
+ return rows.flatMap(r=>complete&&members.includes(r)?r===members[0]?[{...r,groupIds:members.map(m=>m.item_id),groupLabel:cutLabel}]:[]:[{...r,groupIds:[r.item_id]}]);
+}
+export function groupQuantity(edit,patch,items){
+ const updated=changeDailyShared(edit,patch);
+ const fields=['machine_quantity','scrap_quantity','rework_quantity','carryover_quantity'];
+ const values=Object.fromEntries(Object.entries(patch).filter(([k])=>fields.includes(k)));
+ const group=groupedReportRows(dailyProducts(edit),items,fields).find(r=>r.groupIds.includes(edit.item_id));
+ if(!group||group.groupIds.length!==3||!Object.keys(values).length)return updated;
+ return {...updated,products:dailyProducts(updated).map(r=>pick(group.groupIds.includes(r.item_id)?{...r,...values}:r))};
+}
+export const turntableCode=station=>{
+ const match=String(station?.name||station?.code||station||'').match(/T\s*\/\s*T\s*#?\s*(\d+)/i)||String(station?.code||station||'').match(/^N-FOA0*(\d+)$/i);
+ return match?'TT'+Number(match[1]):'';
+};

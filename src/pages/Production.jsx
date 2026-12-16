@@ -20,7 +20,7 @@ import {partLabel} from '../production/supply.mjs';
 import ProductionRework from '../production/ProductionRework';
 import {SectionPermission,useRoleAccess} from '../RoleAccess';
 import ProductionParameters from '../production/ProductionParameters';
-import {dailyProducts,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
+import {groupedReportRows,groupQuantity,dailyProducts,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
 
 import ProductionSupply,{ProductionSupplyAlerts} from '../production/ProductionSupply';
 import {useSupply} from '../production/useSupply';
@@ -334,7 +334,7 @@ export default function Production({access}) {
 
  const stock=(id,area)=>Number(data.balances.find(b=>b.item_id===id&&b.area===area)?.quantity||0);
 
- const numeric=(key,label,{min=0,step='1',required=true}={})=><CatalogInput key={key} label={uiTitle(t(label))} placeholder={t(key==='people'?'pr_enter_people':'pr_enter_value',{field:t(label)})} required={required} inputMode={step==='1'?'numeric':'decimal'} type="number" min={min} step={step} value={edit[key]??''} onChange={ev=>setEdit(changeDailyShared(edit,{[key]:ev.target.value}))}/>;
+ const numeric=(key,label,{min=0,step='1',required=true}={})=><CatalogInput key={key} label={uiTitle(t(label))} placeholder={t(key==='people'?'pr_enter_people':'pr_enter_value',{field:t(label)})} required={required} inputMode={step==='1'?'numeric':'decimal'} type="number" min={min} step={step} value={edit[key]??''} onChange={ev=>setEdit(groupQuantity(edit,{[key]:ev.target.value},data.items))}/>;
 
  const consumptionTable=r=><div className="table-wrap"><table className="table"><thead><tr><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('name'))}</th><th>{uiTitle(t('inv_area'))}</th><th>{uiTitle(t('pr_consume'))}</th><th>{uiTitle(t('inv_unit'))}</th>{r.status!=='posted'&&<th>{uiTitle(t('inv_balance'))}</th>}</tr></thead><tbody>
 
@@ -447,7 +447,7 @@ export default function Production({access}) {
 
   {scheduleError&&edit.start_time&&edit.end_time&&<p role="alert" className="inv-message">{t(scheduleError)}</p>}
 
-  <section className="production-section"><p className="inv-muted">{t('pm_shared_hint')}</p><div className="production-product-tabs">{dailyProducts(edit).map(r=><BtnEditDark preserveLabel intent={edit.item_id===r.item_id?"confirm":"neutral"} key={r.item_id} type="button" aria-pressed={edit.item_id===r.item_id} style={edit.item_id===r.item_id?{background:'#28a745',color:'#fff'}:undefined} onClick={()=>setEdit(switchProduct(edit,r.item_id))}>{partLabel(itemFor(r))}</BtnEditDark>)}</div><h3>{partLabel(itemFor(edit))} · {uiTitle(t('pr_quantities'))}</h3><p className="inv-muted">{t('pr_quantity_hint')}</p><div className="production-form-grid production-form-grid-four">
+  <section className="production-section"><p className="inv-muted">{t('pm_shared_hint')}</p><div className="production-product-tabs">{groupedReportRows(dailyProducts(edit),data.items,['machine_quantity','scrap_quantity','rework_quantity','carryover_quantity']).map(r=><BtnEditDark preserveLabel intent={r.groupIds.includes(edit.item_id)?"confirm":"neutral"} key={r.item_id} type="button" aria-pressed={r.groupIds.includes(edit.item_id)} style={r.groupIds.includes(edit.item_id)?{background:'#28a745',color:'#fff'}:undefined} onClick={()=>setEdit(switchProduct(edit,r.item_id))}>{r.groupLabel||partLabel(itemFor(r))}</BtnEditDark>)}</div><h3>{groupedReportRows(dailyProducts(edit),data.items,['machine_quantity','scrap_quantity','rework_quantity','carryover_quantity']).find(r=>r.groupIds.includes(edit.item_id))?.groupLabel||partLabel(itemFor(edit))} · {uiTitle(t('pr_quantities'))}</h3><p className="inv-muted">{t('pr_quantity_hint')}</p><div className="production-form-grid production-form-grid-four">
 
    {numeric('machine_quantity','pr_machine_quantity')}{numeric('scrap_quantity','pr_scrap')}{numeric('rework_quantity','pr_rework')}{captured.carryover_quantity!=null&&<CatalogInput label={uiTitle(t('dx_carryover'))} type="number" min="0" max="2147483647" step="1" value={captured.carryover_quantity} onChange={ev=>setEdit({...edit,carryover_quantity:ev.target.value})}/>}<CatalogInput label={uiTitle(t('pr_good'))} readOnly value={fmt(metrics.good)}/>
 
@@ -535,5 +535,6 @@ export default function Production({access}) {
  </>;
 
 }
+
 
 
