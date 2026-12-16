@@ -79,7 +79,7 @@ const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return da
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 
 registerReportClock(i18n);
-const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'',rework_quantity:'',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:true,catalog_packing:false});
+const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:true,catalog_packing:false});
 
 const productionModalStyle={
 
