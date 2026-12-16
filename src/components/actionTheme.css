@@ -57,3 +57,16 @@ html body #root .global-settings-toolbar{display:flex;flex-wrap:wrap;align-items
 html body #root .shipping-filters>select{flex:0 1 220px;width:220px!important;min-width:180px;margin:0!important}
 html body #root .productivity-toolbar>select:last-of-type{flex-basis:170px;width:170px!important;min-width:150px}
 @media(max-width:480px){html body #root .shipping-filters>select{flex:1 1 220px;width:auto!important;min-width:min(220px,100%)}}
+
+/* Shared table toolbars: controls share the same baseline and remain together on narrow screens. */
+html body :is(#root,.ReactModalPortal) .table-filter-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;margin:8px 0 14px;min-width:0}
+html body :is(#root,.ReactModalPortal) .table-filter-page-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+html body :is(#root,.ReactModalPortal) .table-filter-pagination .table-filter-search{width:220px!important;flex:0 1 220px;min-width:140px;margin:0!important}
+html body :is(#root,.ReactModalPortal) :is(.table-filter-page-controls,.table-pagination)>div{align-items:center;flex-wrap:wrap;max-width:100%}
+html body :is(#root,.ReactModalPortal) :is(.table-filter-page-controls,.table-pagination) :is(button,select,input){margin:0!important;vertical-align:middle}
+html body :is(#root,.ReactModalPortal) .table-filter-page-controls select{width:84px!important;min-width:84px;max-width:84px;padding:10px 8px!important}
+html body :is(#root,.ReactModalPortal) :is(.table-filter-page-controls,.table-pagination) button[data-ui-intent]{height:44px;min-height:44px;padding:0 12px;white-space:nowrap}
+html body :is(#root,.ReactModalPortal) .table-filter-page-controls button[data-ui-intent]{min-width:44px}
+.table-filter-page-count{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+html body #root :is(.catalog-filters,.rc-filters,.report-filters,.shipping-filters,.records-filter-toolbar,.global-settings-toolbar)>:is(button,input,select){margin-top:0!important;margin-bottom:0!important}
+@media(max-width:480px){html body :is(#root,.ReactModalPortal) .table-filter-pagination .table-filter-search{flex:1 1 100%;width:100%!important}}

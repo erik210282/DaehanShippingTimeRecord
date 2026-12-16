@@ -38,8 +38,8 @@ export default function LeaderProgress({stations,schedule,onSaved,onClose,initia
    {context.loading&&<p role="status">{t('loading')}</p>}
    {(error||context.error)&&<p role="alert">{error||t(context.error,{defaultValue:t('pr_load_error')})}</p>}
    {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t(finishing?'qp_no_open_line':'qp_no_products')}</p>}
-   <div className="live-form-grid">{groupedReportRows(context.products).map(p=><CatalogInput key={p.item_id} required preserveLabel type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={p.groupLabel||p.part_number+' · '+p.name} value={quantities[p.item_id]??''} onChange={e=>{setQuantities(q=>({...q,...Object.fromEntries(p.groupIds.map(id=>[id,e.target.value.replace(/\D/g,'').slice(0,12)]))}));setRequest(newId());setStatus('');}}/>)}</div>
-   {!finishing&&tt&&<CatalogInput required type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={t('pr_turns')+' · '+tt} value={turns} onChange={e=>{setTurns(e.target.value.replace(/\D/g,'').slice(0,12));setRequest(newId());}}/>}
+   <div className="live-form-grid">{groupedReportRows(context.products).map(p=><CatalogInput key={p.item_id} required preserveLabel type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={p.groupLabel||p.part_number+' · '+p.name} value={quantities[p.item_id]??''} onChange={e=>{setQuantities(q=>({...q,...Object.fromEntries(p.groupIds.map(id=>[id,e.target.value.replace(/\D/g,'').slice(0,12)]))}));setRequest(newId());setStatus('');}}/>)}
+   {!finishing&&tt&&<CatalogInput required type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={t('pr_turns')+' · '+tt} value={turns} onChange={e=>{setTurns(e.target.value.replace(/\D/g,'').slice(0,12));setRequest(newId());}}/>}</div>
   </fieldset><div className="report-actions"><BtnPrimary type="submit" intent={finishing?'danger':'confirm'} disabled={busy||context.loading||!context.products.length||!!context.error}>{t(finishing?'pl_close_run':'save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={onClose||reset}>{t('cancel')}</BtnSecondary></div></form>
   {status&&<p role="status">{status}</p>}
  </section>;

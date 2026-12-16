@@ -23,7 +23,7 @@ import Modal from 'react-modal';
 import {useTranslation} from 'react-i18next';
 import {supabase} from '../supabase/client';
 import {CatalogInput,CatalogSelect as Select} from '../components/SharedCatalogFields';
-import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger} from '../components/controls';
+import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TableFilterPagination} from '../components/controls';
 import {ProductionClockInput} from '../components/ProductionCaptureFields';
 import ErrorPopup from '../components/ErrorPopup';
 import {localStart,localDate,dayRange,liveKpis,checkpointKpis,attainmentLabel,performanceLabel} from './live.mjs';
@@ -86,7 +86,7 @@ export default function ProductionLive({items,stations,supervisor,leader=false,r
  const paged=(rows,page,size)=>{const pages=Math.max(1,Math.ceil(rows.length/size)),current=Math.max(1,Math.min(page,pages));return {rows:rows.slice((current-1)*size,current*size),current,pages,total:rows.length};};
  const summarySlice=paged(summaryFiltered,summaryPage,summarySize),historySlice=paged(historyFiltered,historyPage,historySize);
  useEffect(()=>{setSummaryPage(1);setHistoryPage(1);},[mode,day,endDay,machineType]);
- const paging=(slice,query,setQuery,size,setSize,setPage)=><div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,margin:'8px 0'}}><CatalogInput placeholder={t('search')} aria-label={t('search')} value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><Select value={String(size)} onChange={v=>{setSize(Number(v));setPage(1);}} options={[5,10,25].map(n=>({value:String(n),label:String(n)}))}/><BtnSecondary intent="neutral" disabled={slice.current<=1} onClick={()=>setPage(slice.current-1)}>‹</BtnSecondary><span>{slice.current} / {slice.pages} · {slice.total}</span><BtnSecondary intent="neutral" disabled={slice.current>=slice.pages} onClick={()=>setPage(slice.current+1)}>›</BtnSecondary></div>;
+ const paging=(slice,query,setQuery,size,setSize,setPage)=><TableFilterPagination slice={slice} query={query} size={size} onQueryChange={v=>{setQuery(v);setPage(1);}} onSizeChange={v=>{setSize(v);setPage(1);}} onPageChange={setPage}/>;
 
  const {data:stationSessions,ready:stationScheduleReady,error:stationScheduleError}=useSupply();
  const outputIds=code=>workstationProductIds(stations.find(station=>station.code===code),items);

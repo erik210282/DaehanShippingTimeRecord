@@ -150,7 +150,8 @@ export const TablePagination = ({
   const pagesContainerStyle = {
     display: "flex",
     alignItems: "center",
-    gap: 4,
+    flexWrap: "wrap",
+    gap: 8,
   };
 
   // usamos la altura parecida a tus botones
@@ -158,8 +159,8 @@ export const TablePagination = ({
     padding: "0 10px",
     fontSize: 12,
     minWidth: 28,
-    height: 32,
-    lineHeight: "32px",
+    height: 44,
+    lineHeight: "20px",
   };
 
   // texto un poco más oscuro
@@ -230,12 +231,12 @@ export const TablePagination = ({
           }}
           style={{
             width: 70,
-            height: 32,
-            minHeight: 32,
-            lineHeight: "32px",
+            height: 44,
+            minHeight: 44,
+            lineHeight: "22px",
             fontSize: 12,
             padding: "0 6px",
-            marginTop: 16,
+            margin: 0,
           }}
         >
           {pageSizeOptions.map((opt) => (
@@ -308,3 +309,17 @@ export const TablePagination = ({
     </div>
   );
 };
+
+/** Shared compact search and pagination toolbar; controls use the canonical 44px height. */
+export function TableFilterPagination({slice,query,onQueryChange,size,onSizeChange,onPageChange,pageSizeOptions=[5,10,25]}){
+ const {t}=useTranslation();
+ return <div className="table-filter-pagination">
+  <DSInput className="table-filter-search" type="search" aria-label={t('search')} placeholder={t('search')} value={query} onChange={e=>onQueryChange(e.target.value)}/>
+  <div className="table-filter-page-controls">
+   <DSNativeSelect aria-label={t('rows','Rows')} value={size} onChange={e=>onSizeChange(Number(e.target.value))}>{pageSizeOptions.map(n=><option key={n} value={n}>{n}</option>)}</DSNativeSelect>
+   <BtnSecondary type="button" intent="neutral" aria-label={t('previous','Previous')} disabled={slice.current<=1} onClick={()=>onPageChange(slice.current-1)}>‹</BtnSecondary>
+   <span className="table-filter-page-count" aria-live="polite">{slice.current} / {slice.pages} · {slice.total}</span>
+   <BtnSecondary type="button" intent="neutral" aria-label={t('next','Next')} disabled={slice.current>=slice.pages} onClick={()=>onPageChange(slice.current+1)}>›</BtnSecondary>
+  </div>
+ </div>;
+}
