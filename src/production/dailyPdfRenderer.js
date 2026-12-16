@@ -1,5 +1,6 @@
 import {dailyPrintModel} from './dailyPrint.mjs';
 import {createDailyPdf} from './dailyPdf';
+import {createParameterPdf} from './parameterPdf';
 
 export function startDailyPdfRenderer() {
  const native = window.ReactNativeWebView;
@@ -18,14 +19,13 @@ export function startDailyPdfRenderer() {
  });
 
  async function generate(request) {
-  if (busy || request?.type !== 'daily-pdf:generate') return;
+  if (busy || !['daily-pdf:generate','parameter-pdf:generate'].includes(request?.type)) return;
   busy = true;
   try {
-   const model = dailyPrintModel(request.context);
-   const {pdf,name} = await createDailyPdf(model,request.people,{save:false});
+   const {pdf,name} = request.type==='parameter-pdf:generate' ? await createParameterPdf(request.report,request.people,{save:false}) : await createDailyPdf(dailyPrintModel(request.context),request.people,{save:false});
    send({type:'daily-pdf:file',filename:name,base64:pdf.output('datauristring').split(',')[1]});
   } catch (error) {
-   send({type:'daily-pdf:error',error:error.message?.startsWith('dt_')?error.message:'dt_pdf_error'});
+   send({type:'daily-pdf:error',error:/^(dt_|pp_)/.test(error.message||'')?error.message:request.type==='parameter-pdf:generate'?'pp_print_error':'dt_pdf_error'});
   } finally {
    busy = false;
   }
