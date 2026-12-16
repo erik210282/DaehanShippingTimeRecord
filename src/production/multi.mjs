@@ -6,11 +6,21 @@ export function dailyProducts(edit){
  const rows=Array.isArray(edit.products)?edit.products:edit.item_id?[pick(edit)]:[];
  return rows.map(row=>({...edit,...row,...(row.item_id===edit.item_id?pick(edit):{}),products:undefined}));
 }
-export function selectProducts(edit,ids,newId){
- const saved=dailyProducts(edit);
- const products=ids.map(item_id=>pick(saved.find(r=>r.item_id===item_id)||{...edit,id:!saved.length&&item_id===ids[0]?edit.id:newId(),item_id,machine_quantity:'',carryover_quantity:null,scrap_quantity:'',rework_quantity:'',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:''}));
+export function selectProducts(edit,ids,newId,runs=[],reports=[]){
+ const saved=dailyProducts(edit),linked=!!(edit.shift_session_id||edit.live_run_id);
+ const sessionRuns=linked?runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')):[];
+ const products=[...new Set(ids)].flatMap(item_id=>{
+  const existing=saved.find(r=>r.item_id===item_id);
+  if(existing)return [pick(existing)];
+  const run=sessionRuns.find(r=>r.item_id===item_id);
+  if(linked&&!run)return [];
+  const draft=run&&reports.find(r=>r.live_run_id===run.id&&r.status==='draft');
+  if(draft)return [pick({...edit,...draft})];
+  return [pick({...edit,id:!saved.length&&!linked?edit.id:newId(),item_id,live_run_id:run?.id||null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',carryover_quantity:null,scrap_quantity:'',rework_quantity:'',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:'',packing_breakdown:[],downtime_events:run?(run.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)})):edit.downtime_events})];
+ });
+ if(linked&&!products.length)return edit;
  const current=products.find(r=>r.item_id===edit.item_id)||products[0];
- return {...edit,...(current||{item_id:''}),products};
+ return {...edit,...(current||{item_id:''}),products,downtime_item_ids:edit.downtime_item_ids?.filter(id=>products.some(p=>p.item_id===id))};
 }
 export function switchProduct(edit,itemId){
  const products=dailyProducts(edit).map(pick);
