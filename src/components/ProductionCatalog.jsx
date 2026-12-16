@@ -30,7 +30,7 @@ const ProductionCatalog=forwardRef(function ProductionCatalog({ mode, access, fi
  const {types:machineTypes,error:typeError}=useMachineTypes();
  const {t,i18n}=useTranslation();registerShippingPacking(i18n);
  const [rows,setRows]=useState([]),[items,setItems]=useState([]),[products,setProducts]=useState([]);
- const [search,setSearch]=useState(''),[edit,setEdit]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [search,setSearch]=useState(''),[machineFilter,setMachineFilter]=useState(''),[edit,setEdit]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(25),[expanded,setExpanded]=useState(null);
  const manage=!!(moduleAllowed(access?.memberships,access?.admin,'catalogs',true));
  const stations=mode==='stations',outputCategory=mode==='bom-semi'?'SEMI':'FG';
@@ -51,8 +51,8 @@ const ProductionCatalog=forwardRef(function ProductionCatalog({ mode, access, fi
  const categoryFor=r=>itemFor(r)?.category||'FG';
  const status=r=>!r.finished_item_id?'cat_pending_product':productFor(r)?.activo===false?'cat_inactive_product':r.active?'inv_active':'inv_draft';
  const query=(externalControls?filter:search).trim().toLowerCase();
- const visible=rows.filter(r=>(stations||categoryFor(r)===outputCategory)&&(!hideInactive||(r.active&&(stations||productFor(r)?.activo!==false)))&&(stations?(JSON.stringify(r).toLowerCase().includes(query)||(r.raw_material_ids||[]).some(id=>{const i=items.find(x=>x.id===id);return [i?.part_number,i?.part_name,i?.description].join(' ').toLowerCase().includes(query);})):recipeMatches(r,query,items,nameFor(r))));
- useEffect(()=>{setPage(1);},[filter,hideInactive]);
+ const visible=rows.filter(r=>(!stations||!machineFilter||r.machine_type===machineFilter)&&(stations||categoryFor(r)===outputCategory)&&(!hideInactive||(r.active&&(stations||productFor(r)?.activo!==false)))&&(stations?(JSON.stringify(r).toLowerCase().includes(query)||(r.raw_material_ids||[]).some(id=>{const i=items.find(x=>x.id===id);return [i?.part_number,i?.part_name,i?.description].join(' ').toLowerCase().includes(query);})):recipeMatches(r,query,items,nameFor(r))));
+ useEffect(()=>{setPage(1);},[filter,hideInactive,machineFilter]);
  const totalPages=Math.max(1,Math.ceil(visible.length/pageSize)),currentPage=Math.min(page,totalPages);
  const fmt=value=>Number(value||0).toLocaleString('en-US',{maximumFractionDigits:6});
  async function perform(action){
@@ -127,7 +127,7 @@ const ProductionCatalog=forwardRef(function ProductionCatalog({ mode, access, fi
  const missing=recipeProducts.filter(p=>p.activo&&p.part_number!=='NA'&&!rows.some(r=>r.product_part_number===p.part_number&&r.active&&r.inventory_bom_lines?.length));
  const missingPacking=(outputCategory==='FG'?recipeProducts:[]).filter(p=>p.activo&&p.part_number!=='NA'&&!rows.some(r=>r.product_part_number===p.part_number&&r.active&&r.inventory_bom_packaging?.length));
  const editProduct=edit&&!stations?recipeProducts.find(p=>p.part_number===edit.product_part_number):null;
- function clearFilters(){setSearch('');setPage(1);setExpanded(null);}
+ function clearFilters(){setMachineFilter('');setSearch('');setPage(1);setExpanded(null);}
  function exportCSV(){
   const data=productionExport({stations,rows:visible,items,nameFor,status,t});
   const csv=Papa.unparse(data,{escapeFormulae:true});
@@ -143,6 +143,7 @@ const ProductionCatalog=forwardRef(function ProductionCatalog({ mode, access, fi
    <BtnSecondary intent="neutral" onClick={exportCSV}>{t('export_csv')}</BtnSecondary>
    <BtnPrimary intent="create" disabled={!manage||busy} onClick={add}>{t('add')}</BtnPrimary>
   </div>}
+  {stations&&<div className="catalog-actions"><CatalogSelect label={uiTitle(t('inv_station_type'))} value={machineFilter} onChange={setMachineFilter} options={[{value:'',label:t('pp_all',{defaultValue:t('pl_all')})},...[...new Set(rows.map(r=>r.machine_type).filter(Boolean))].sort().map(value=>({value,label:value}))]}/></div>}
   <ErrorPopup message={error} onClose={()=>setError('')}/>
   {!stations&&query&&!visible.length&&items.some(i=>[i.part_number,i.part_name,i.description].join(' ').toLowerCase().includes(query))&&<div className="inv-message" role="status"><strong>{t('cr_matching_parts')}</strong><p>{t('cr_no_recipe_match')}</p><ul>{items.filter(i=>[i.part_number,i.part_name,i.description].join(' ').toLowerCase().includes(query)).slice(0,10).map(i=><li key={i.id}>{i.part_number} · {i.part_name||i.description} · {i.category}</li>)}</ul></div>}
   {!stations&&<div className="catalog-recipe-notices">
