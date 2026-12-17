@@ -1,6 +1,10 @@
 import MachineBomCatalog from '../catalog/MachineBomCatalog';
 import RevisionReplacement from '../catalog/RevisionReplacement';
-import {moduleAllowed} from '../access';
+import {moduleAllowed,isSupervisor} from '../access';
+import {useRoleAccess,SectionPermission} from '../RoleAccess';
+import ProductionLive from '../production/ProductionLive';
+import ProductionParameters from '../production/ProductionParameters';
+import './Production.css';
 import {allRows} from '../dataExport.mjs';
 import {catalogCsvRows,userCsvTable} from '../businessCsv.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
@@ -65,7 +69,14 @@ Modal.setAppElement("#root");
 export default function Catalogos({ access }) {
   const { t } = useTranslation();
 
-  const [tab, setTab] = usePageSection('catalog', 'productos', ['productos', ...Object.keys(catalogKinds), 'pos', 'shipper', 'actividades', 'bom', 'bom-semi', 'machine-bom', 'stations', 'machine-types']);
+  const permissions=useRoleAccess();
+  const fullCatalog=moduleAllowed(access?.memberships,access?.admin,'catalogs');
+  const productionSupervisor=isSupervisor(access?.memberships,access?.admin,'production');
+  const settingsTabs=['targets','parameter-settings'].filter(key=>productionSupervisor&&(!permissions||permissions.can('production',key)));
+  const ordinaryTabs=['productos', ...Object.keys(catalogKinds), 'pos', 'shipper', 'actividades', 'bom', 'bom-semi', 'machine-bom', 'stations', 'machine-types'];
+  const allowedTabs=[...(fullCatalog?ordinaryTabs:[]),...settingsTabs];
+  const [tab, setTab] = usePageSection('catalog', allowedTabs[0]||'', allowedTabs);
+  const settingsTab=settingsTabs.includes(tab);
   const [snapshot, setSnapshot] = useState({ tab: null, rows: [] });
   const rows = snapshot.tab === tab ? snapshot.rows : [];
   const request = useRef(0), currentTab = useRef(tab), loadedTab = useRef(null);
@@ -77,10 +88,10 @@ export default function Catalogos({ access }) {
   const canReplace=!!(access?.admin||access?.memberships?.some(m=>m.department==='catalogs'&&m.role==='supervisor'&&m.active!==false));
   const [revisionOpen,setRevisionOpen]=useState(false);
   const kind=catalogKinds[tab];
-  const sectionLabel=t(kind?(kind==='material'?'rc_material_types':kind==='supplier'?'rc_suppliers':'rc_locations'):({productos:'products',pos:'po',shipper:'shipper',actividades:'activities',bom:'inv_bom','bom-semi':'inv_bom','machine-bom':'mp_title',stations:'inv_workstations','machine-types':'mt_title'})[tab]);
+  const sectionLabel=t(kind?(kind==='material'?'rc_material_types':kind==='supplier'?'rc_suppliers':'rc_locations'):({productos:'products',pos:'po',shipper:'shipper',actividades:'activities',bom:'inv_bom','bom-semi':'inv_bom','machine-bom':'mp_title',stations:'inv_workstations','machine-types':'mt_title',targets:'pl_targets','parameter-settings':'pp_settings'})[tab]);
   const [filter, setFilter] = useState("");
   const productionRef=useRef(null);
-  const production=tab==='machine-bom'||tab==='bom'||tab==='bom-semi'||tab==='stations'||tab==='machine-types';
+  const production=settingsTab||tab==='machine-bom'||tab==='bom'||tab==='bom-semi'||tab==='stations'||tab==='machine-types';
   const [edit, setEdit] = useState(null);
   const [isNew, setIsNew] = useState(false);
   const [saving,setSaving]=useState(false),[duplicating,setDuplicating]=useState(false);
@@ -182,7 +193,7 @@ export default function Catalogos({ access }) {
   const simpleDefaults = { nombre: "", activo: true };
 
   async function load() {
-    if (tab==='machine-bom' || tab==='bom' || tab==='bom-semi' || tab==='stations' || tab==='machine-types') { setLoading(false); return; }
+    if (production || !fullCatalog) { setLoading(false); return; }
     const version = ++request.current;
     const current = () => version === request.current && currentTab.current === tab;
     if(loadedTab.current!==tab)setLoading(true);
@@ -499,31 +510,33 @@ async function save() {
   const endIndex = startIndex + pageSize;
   const filasPagina = filtered.slice(startIndex, endIndex);
 
+  if(!allowedTabs.length)return <p className="global-panel" role="alert">{t('ra_denied')}</p>;
   return (
     <div className="page-container page-container--fluid catalog-page">
       {revisionOpen&&<RevisionReplacement onClose={()=>setRevisionOpen(false)}/>}
       <div className="card">
         <div className="catalog-toolbar"><h2 className="module-title catalog-current-title">{uiTitle(t("catalogs"))} <span>· {sectionLabel}</span></h2>
         <div className="catalog-actions">
-          <DSInput placeholder={t("search")} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginTop: 12 }}/>
-          <BtnSecondary intent="neutral" onClick={() => setTab("productos")}>{t("products")}</BtnSecondary>
+          {!settingsTab&&<DSInput placeholder={t("search")} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginTop: 12 }}/>}
+          {fullCatalog&&<><BtnSecondary intent="neutral" onClick={() => setTab("productos")}>{t("products")}</BtnSecondary>
           {Object.entries(catalogKinds).map(([key,value])=><BtnSecondary intent="neutral" key={key} onClick={()=>setTab(key)}>{t(value==='material'?'rc_material_types':value==='supplier'?'rc_suppliers':'rc_locations')}</BtnSecondary>)}
           <BtnSecondary intent="neutral" onClick={() => setTab("pos")}>{t("po")}</BtnSecondary>
           <BtnSecondary intent="neutral" onClick={() => setTab("shipper")}>{t("shipper")}</BtnSecondary>
           <BtnSecondary intent="neutral" onClick={() => setTab("actividades")}>{t("activities")}</BtnSecondary>
           <BtnSecondary intent="neutral" onClick={()=>setTab("bom")}>{t("inv_bom")}</BtnSecondary>
           {canReplace&&<BtnSecondary intent="neutral" onClick={()=>setRevisionOpen(true)}>{t('cr_title')}</BtnSecondary>}
-          <BtnSecondary intent="neutral" onClick={()=>setTab("stations")}>{t("inv_workstations")}</BtnSecondary><BtnSecondary intent="neutral" onClick={()=>setTab("machine-types")}>{t("mt_title")}</BtnSecondary>
-          <BtnSecondary intent="neutral" onClick={() => {setFilter('');setTypeFilter('');setHideInactive(true);setPage(1);productionRef.current?.clearFilters();}}>{t("clear_filters")}</BtnSecondary>
+          <BtnSecondary intent="neutral" onClick={()=>setTab("stations")}>{t("inv_workstations")}</BtnSecondary><BtnSecondary intent="neutral" onClick={()=>setTab("machine-types")}>{t("mt_title")}</BtnSecondary></>}
+          {settingsTabs.map(key=><BtnSecondary key={key} intent="neutral" aria-pressed={tab===key} onClick={()=>setTab(key)}>{t(key==='targets'?'pl_targets':'pp_settings')}</BtnSecondary>)}
+          {!settingsTab&&<><BtnSecondary intent="neutral" onClick={() => {setFilter('');setTypeFilter('');setHideInactive(true);setPage(1);productionRef.current?.clearFilters();}}>{t("clear_filters")}</BtnSecondary>
           <BtnSecondary intent="neutral" onClick={()=>production?productionRef.current?.exportCSV():exportCSV()}>{t("export_csv")}</BtnSecondary>
-          <BtnPrimary intent="create" disabled={!canManage} onClick={()=>production?productionRef.current?.add():openNew()}>➕ {t("add")}</BtnPrimary>
+          <BtnPrimary intent="create" disabled={!canManage} onClick={()=>production?productionRef.current?.add():openNew()}>➕ {t("add")}</BtnPrimary></>}
         </div>
         {['bom','bom-semi','machine-bom'].includes(tab)&&<nav className="catalog-actions catalog-bom-tabs" aria-label={t('inv_bom')}><BtnSecondary intent="neutral" aria-pressed={tab==='bom'} onClick={()=>setTab('bom')}>{t('cat_bom_tab_fg')}</BtnSecondary><BtnSecondary intent="neutral" aria-pressed={tab==='bom-semi'} onClick={()=>setTab('bom-semi')}>{t('cat_bom_tab_semi')}</BtnSecondary><BtnSecondary intent="neutral" aria-pressed={tab==='machine-bom'} onClick={()=>setTab('machine-bom')}>{t('mp_title')}</BtnSecondary></nav>}
-        <div className="catalog-filters">
+        {!settingsTab&&<div className="catalog-filters">
          {tab==='productos'&&<CatalogSelect label={uiTitle(t('rc_type'))} value={typeFilter} onChange={value=>{setTypeFilter(value);setPage(1);}} options={[{value:'',label:t('rc_all')},...['RAW','SEMI','FG','PACKAGING'].map(value=>({value,label:t('rc_'+value)}))]}/>}
          <label className="catalog-checkbox"><input type="checkbox" checked={hideInactive} onChange={e=>{setHideInactive(e.target.checked);setPage(1);}}/>{t('rc_hide_inactive')}</label>
-        </div></div>
-        {production ? tab==='machine-bom'?<MachineBomCatalog ref={productionRef} filter={filter} hideInactive={hideInactive}/>:tab==='machine-types'?<MachineTypesCatalog ref={productionRef} access={access} filter={filter} hideInactive={hideInactive}/>:<ProductionCatalog ref={productionRef} key={tab} mode={tab} access={access} filter={filter} hideInactive={hideInactive} externalControls/> : <><div className="table-wrap catalog-table-scroll">
+        </div>}</div>
+        {settingsTab?<SectionPermission department="production" activity={tab}><ProductionConfiguration key={tab} mode={tab} access={access}/></SectionPermission>:production ? tab==='machine-bom'?<MachineBomCatalog ref={productionRef} filter={filter} hideInactive={hideInactive}/>:tab==='machine-types'?<MachineTypesCatalog ref={productionRef} access={access} filter={filter} hideInactive={hideInactive}/>:<ProductionCatalog ref={productionRef} key={tab} mode={tab} access={access} filter={filter} hideInactive={hideInactive} externalControls/> : <><div className="table-wrap catalog-table-scroll">
           <table className={typeFilter==='PACKAGING'?'table catalog-packing-table':'table'}>
             <thead>
               <tr>
@@ -960,3 +973,23 @@ async function save() {
   );
 }
 
+
+// Keep the original Production editors and permissions while hosting them in Catalogs.
+function ProductionConfiguration({mode,access}) {
+  const {t}=useTranslation();
+  const [reference,setReference]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    let live=true,request=0;
+    async function loadReference(){const id=++request;try{
+      const [items,stations]=await Promise.all([
+        allRows(()=>supabase.from('inventory_items').select('id,producto_id,part_number,part_name,description,category,uom,active,packing_type,productos(nombre,descripcion)').order('part_number').order('id')),
+        allRows(()=>supabase.from('inventory_workstations').select('*').order('code')),
+      ]);
+      if(live&&id===request){setReference({items:items.map(i=>({...i,part_name:i.productos?.nombre||i.part_name,description:i.productos?.descripcion??i.description})),stations});setError('');}
+    }catch(e){if(live&&id===request)setError(e.message||t('pr_load_error'));}}
+    loadReference();const off=subscribeUpdates(supabase,'production-catalog-settings',['catalog_updates'],loadReference);return ()=>{live=false;off();};
+  },[t]);
+  if(error)return <p role="alert">{error}</p>;
+  if(!reference)return <p>{t('loading')}</p>;
+  return <div className="production-page production-report-surface">{mode==='targets'?<ProductionLive {...reference} supervisor reporterName={access.name} mode="targets"/>:<ProductionParameters {...reference} supervisor manage reporterName={access.name} mode="parameter-settings"/>}</div>;
+}

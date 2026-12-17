@@ -1,4 +1,4 @@
-import {moduleAllowed} from './access';
+import {moduleAllowed,canOpenCatalogs,isSupervisor,COMMUNICATIONS_ENABLED} from './access';
 import {uiTitle} from './components/actionTheme.mjs';
 import NativeShippingGate from './NativeShippingGate';
 import {nativeShipping} from './nativeShippingBridge';
@@ -181,6 +181,7 @@ const Navbar = () => {
 
   // Cargar valor inicial del badge
   useEffect(() => {
+    if(!COMMUNICATIONS_ENABLED)return;
     const cargarUnreadInicial = async () => {
       try {
         const { data, error } = await supabase.rpc("count_unread_messages_for_user");
@@ -197,6 +198,7 @@ const Navbar = () => {
 
   // Escuchar cambios desde cualquier parte de la app
   useEffect(() => {
+    if(!COMMUNICATIONS_ENABLED)return;
     const handler = (ev) => {
       const valor = Number(ev.detail) || 0;
       setUnreadCount(valor);
@@ -221,7 +223,7 @@ const Navbar = () => {
     navigate("/");
   };
 
-  const shippingItems = [['/tareas-pendientes','pending_tasks'],['/resumen','summary'],['/registros','records'],['/shipping/start','so_start'],['/shipping/finish','so_finish'],['/generarbol','generate_bol'],['/productividad','productivity'],['/comunicaciones','communications']].map(([key,label])=>({key,label:t(label),badge:key==='/comunicaciones'?unreadCount:0}));
+  const shippingItems = [['/tareas-pendientes','pending_tasks'],['/resumen','summary'],['/registros','records'],['/shipping/start','so_start'],['/shipping/finish','so_finish'],['/generarbol','generate_bol'],['/productividad','productivity'],['/comunicaciones','communications']].filter(([key])=>COMMUNICATIONS_ENABLED||key!=='/comunicaciones').map(([key,label])=>({key,label:t(label),badge:key==='/comunicaciones'?unreadCount:0}));
   return <>
     <header className="navbar app-header">
       <div className="app-header-left">{location.pathname !== '/inicio' && <button className="app-header-button" onClick={() => navigate('/inicio')}>{t('global_back')}</button>}
@@ -268,7 +270,7 @@ const PrivateArea = () => {
         <Routes>
           <Route path="/inicio" element={<GlobalHome access={access} />} />
           <Route path="/global-settings" element={canManageSettings ? <GlobalSettings access={access} /> : <Navigate to="/inicio" replace />} />
-          <Route path="/announcements" element={<GlobalAnnouncements access={access} announcements={announcements} onContinue={announcements.acknowledge} onBack={() => navigate(returnPath.current === '/announcements' ? '/inicio' : returnPath.current || '/inicio', { replace: true })} />} />
+          <Route path="/announcements" element={announcements.gate||isSupervisor(access.memberships,access.admin)?<GlobalAnnouncements access={access} announcements={announcements} onContinue={announcements.acknowledge} onBack={() => navigate(returnPath.current === '/announcements' ? '/inicio' : returnPath.current || '/inicio', { replace: true })} />:<Navigate to="/inicio" replace/>} />
           <Route path="/departamento/:name" element={<DepartmentRoute access={access} />} />
           <Route path="/inventarios" element={access.admin || access.memberships.some(m => ['inventory', 'shipping', 'production', 'receiving', 'quality'].includes(m.department))
             ? <Inventarios access={access} /> : <Navigate to="/inicio" replace />} />
@@ -278,9 +280,9 @@ const PrivateArea = () => {
           <Route path="/resumen" element={<ProtectedRoute><SectionPermission department="shipping" activity="summary"><Resumen /></SectionPermission></ProtectedRoute>} />
           <Route path="/registros" element={<ProtectedRoute><SectionPermission department="shipping" activity="records"><Registros /></SectionPermission></ProtectedRoute>} />
           <Route path="/generarbol" element={<ProtectedRoute><SectionPermission department="shipping" activity="bol"><GenerarBOL /></SectionPermission></ProtectedRoute>} />
-          <Route path="/comunicaciones" element={<ProtectedRoute><Comunicaciones /></ProtectedRoute>} />
+          <Route path="/comunicaciones" element={COMMUNICATIONS_ENABLED?<ProtectedRoute><Comunicaciones /></ProtectedRoute>:<Navigate to="/tareas-pendientes" replace/>} />
           <Route path="/productividad" element={<ProtectedRoute><SectionPermission department="shipping" activity="productivity"><Productividad /></SectionPermission></ProtectedRoute>} />
-          <Route path="/catalogos" element={moduleAllowed(access.memberships,access.admin,'catalogs') ? <Catalogos access={access}/> : <Navigate to="/inicio" replace/>} />
+          <Route path="/catalogos" element={canOpenCatalogs(access.memberships,access.admin) ? <Catalogos access={access}/> : <Navigate to="/inicio" replace/>} />
           <Route path="/usuarios" element={<Navigate to="/global-settings" replace />} />
           <Route path="/configuracion-tareas" element={<ProtectedRoute><SectionPermission department="shipping" activity="tasks-settings"><ConfiguracionTareas /></SectionPermission></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/inicio" replace />} />
@@ -296,7 +298,7 @@ const PrivateArea = () => {
 const AppContent = () => (
   <div className="app-root">
     {/* Listener Global INVISIBLE pero siempre activo */}
-    <GlobalChatListener />
+    {COMMUNICATIONS_ENABLED&&<GlobalChatListener />}
     
     {/* ÚNICO ToastContainer de toda la app */}
     <ToastContainer 
