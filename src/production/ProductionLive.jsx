@@ -23,7 +23,7 @@ import Modal from 'react-modal';
 import {useTranslation} from 'react-i18next';
 import {supabase} from '../supabase/client';
 import {CatalogInput,CatalogSelect as Select} from '../components/SharedCatalogFields';
-import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TableFilterPagination} from '../components/controls';
+import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TableFilterPagination,DSNativeSelect} from '../components/controls';
 import {ProductionClockInput} from '../components/ProductionCaptureFields';
 import ErrorPopup from '../components/ErrorPopup';
 import {localStart,localDate,productionDate,productionReportRange,inProductionRange,dayRange,liveKpis,checkpointKpis,attainmentLabel,performanceLabel} from './live.mjs';
@@ -33,6 +33,7 @@ registerReportTools(i18n);registerSupply(i18n);registerLive(i18n);registerMulti(
 const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return data;};
 const downtimeWords={
  dr_title:['Registros de paros','Downtime Records','정지 기록'],
+ dr_all_types:['Todos los tipos','All types','모든 유형'],
  dr_type:['Tipo','Type','유형'],dr_code:['Código','Code','코드'],dr_reason:['Motivo','Reason','사유'],
  dr_start:['Inicio','Start','시작'],dr_end:['Fin','End','종료'],dr_minutes:['Minutos','Minutes','분'],
  dr_empty:['No hay paros registrados.','No downtime records.','정지 기록이 없습니다.'],
@@ -126,7 +127,7 @@ export default function ProductionLive({items,stations,supervisor,leader=false,r
  const downtimeFiltered=downtimeRows(downtimeEntries,snapshot.runs,items,stations,reporters,mode==='partial'?productionDate():day,mode==='partial'?productionDate():endDay,t).filter(row=>(!machineType||row.station?.machine_type===machineType)&&(!filter||mode==='partial'||row.station_code===filter)&&(!downtimeType||row.planned===(downtimeType==='planned'))&&(!downtimeQuery||[...row.values,row.station?.machine_type].join(' ').toLowerCase().includes(downtimeQuery.trim().toLowerCase())));
  const downtimeSlice=paged(downtimeFiltered,downtimePage,downtimeSize);
  useEffect(()=>{setSummaryPage(1);setHistoryPage(1);setDowntimePage(1);},[mode,day,endDay,machineType]);
- const paging=(slice,query,setQuery,size,setSize,setPage)=><TableFilterPagination slice={slice} query={query} size={size} onQueryChange={v=>{setQuery(v);setPage(1);}} onSizeChange={v=>{setSize(v);setPage(1);}} onPageChange={setPage}/>;
+ const paging=(slice,query,setQuery,size,setSize,setPage,extraControls)=><TableFilterPagination slice={slice} query={query} size={size} onQueryChange={v=>{setQuery(v);setPage(1);}} onSizeChange={v=>{setSize(v);setPage(1);}} onPageChange={setPage} extraControls={extraControls}/>;
 
  const ownSupply=useSupply(!supply);
  const {data:stationSessions,ready:stationScheduleReady,error:stationScheduleError}=supply||ownSupply;
@@ -188,8 +189,7 @@ const full=detailedTable(headers,rows,mode==='dashboard'?dashboard.rows.map(row=
  {!runs.length&&<p className="live-empty">{t('pl_no_active')}</p>}
  <><div className="live-section-heading"><h3>{uiTitle(t('pl_dashboard_summary'))}</h3><span>{mode==='partial'?productionDate():day} — {mode==='partial'?productionDate():endDay}</span></div>{paging(summarySlice,summaryQuery,setSummaryQuery,summarySize,setSummarySize,setSummaryPage)}<div className="table-wrap"><table className="table live-table progress-summary-table"><thead><tr><th>{uiTitle(t('pr_date'))}</th><th>{uiTitle(t('pr_station'))}</th><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('pr_reporter'))}</th>{dashboard.columns.map(column=><th key={column.index}>{dashboardColumnLabel(column,t,i18n.language)}</th>)}{['result','efficiency','average_uph','uph_target','working_hours','unplanned_minutes'].map(k=><th key={k}>{uiTitle(t('pl_'+k))}</th>)}{mode==='partial'&&<th>{uiTitle(t('actions'))}</th>}</tr></thead><tbody>{summarySlice.rows.map(row=><tr key={row.run.id} className={'live-report-row live-'+(row.efficiency==null?'pending':row.efficiency<Number(row.run.critical_percent)?'critical':row.efficiency<Number(row.run.warning_percent)?'warning':'on_track')}><td>{productionDate(row.run.started_at)}</td><td>{dashboardStationLabel(row.run.station_code,stations)}</td><td>{partLabel(items.find(i=>i.id===row.run.item_id))}</td><td>{latestReporter(row)}</td>{row.cells.map((n,index)=><td key={index} title={row.recordedTimes[index]?.toLocaleString(i18n.language)}>{n===null?'—':format(n)}{!dashboard.columns[index].time&&<small>{row.labelTimes[index]?.toLocaleTimeString(i18n.language,{hour:'numeric',minute:'2-digit'})}</small>}</td>)}<td>{format(row.quantity)}</td><td>{row.efficiency==null?(row.run.shift_target===null?t('pl_target_pending'):'—'):format(row.efficiency)+'%'}</td><td>{format(row.average)}</td><td>{format(row.target)}</td><td>{format(row.working)}</td><td>{format(row.downtime)}</td>{mode==='partial'&&<td><div className="live-row-actions">{!row.run.closed_at&&row.run.can_continue!==false&&<><BtnPrimary intent="create" disabled={busy} onClick={()=>open(row.run,'checkpoint')}>{t('pl_capture')}</BtnPrimary><BtnSecondary intent="confirm" disabled={busy} onClick={()=>closeRun(row.run,true)}>{t('pl_finish_product')}</BtnSecondary></>}{row.run.can_manage!==false&&<><BtnEditDark intent="neutral" disabled={busy} onClick={()=>open(row.run,'edit_run')}>{t('edit')}</BtnEditDark><BtnDanger intent="danger" disabled={busy} onClick={()=>deleteLatest(row.run)}>{t('delete')}</BtnDanger></>}</div></td>}</tr>)}</tbody></table></div></>
  <div className="live-section-heading"><h3>{t('dr_title')}</h3><span>{mode==='partial'?productionDate():day} — {mode==='partial'?productionDate():endDay} · {downtimeSlice.total}</span></div>
- <div className="report-actions"><Select label={t('dr_type')} value={downtimeType} onChange={value=>{setDowntimeType(value);setDowntimePage(1);}} options={[{value:'',label:t('pl_all')},{value:'planned',label:t('dt_planned')},{value:'unplanned',label:t('dt_unplanned')}]}/><BtnSecondary intent="neutral" type="button" onClick={()=>refresh().catch(()=>setDowntimeFailed(true))}>{t('dr_refresh')}</BtnSecondary></div>
- {paging(downtimeSlice,downtimeQuery,setDowntimeQuery,downtimeSize,setDowntimeSize,setDowntimePage)}
+ {paging(downtimeSlice,downtimeQuery,setDowntimeQuery,downtimeSize,setDowntimeSize,setDowntimePage,<><DSNativeSelect aria-label={t('dr_type')} value={downtimeType} style={{width:160,maxWidth:'100%'}} onChange={e=>{setDowntimeType(e.target.value);setDowntimePage(1);}}><option value="">{t('dr_all_types')}</option><option value="planned">{t('dt_planned')}</option><option value="unplanned">{t('dt_unplanned')}</option></DSNativeSelect><BtnSecondary intent="neutral" type="button" onClick={()=>refresh().catch(()=>setDowntimeFailed(true))}>{t('dr_refresh')}</BtnSecondary></>)}
  {downtimeFailed&&<p role="alert">{t('dr_load_error')}</p>}
  <div className="table-wrap"><table className="table live-table"><thead><tr>{downtimeHeaderKeys.map(k=><th key={k}>{uiTitle(t(k))}</th>)}</tr></thead><tbody>{downtimeSlice.rows.map(row=><tr key={row.key}>{row.values.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></div>
  {!downtimeSlice.total&&!downtimeFailed&&<p className="live-empty">{t('dr_empty')}</p>}
