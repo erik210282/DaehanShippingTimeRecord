@@ -88,3 +88,23 @@ html body #root .progress-summary-table button[data-ui-intent]{white-space:nowra
 .production-report-portal .production-product-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;width:100%;min-width:0;white-space:normal}
 .production-report-portal .production-product-tabs button[data-ui-intent]{width:100%;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
 .production-report-portal .production-section{min-width:0}
+
+/* Compact product exclusion/restoration controls, aligned to the quantity input. */
+.production-quantity-remove{display:flex;align-items:flex-end;gap:8px;min-width:0}
+.production-quantity-remove>:not(.production-omit-control){flex:1;min-width:0}
+.production-quantity-remove .catalog-field{margin:0!important;width:100%}
+.production-quantity-remove.is-omitted{align-items:center}
+html body .production-quantity-remove>button.production-omit-control{
+  --omit-color:#b91c1c;--omit-border:#e9b4b4;--omit-hover:#fef2f2;
+  order:1;flex:0 0 28px!important;display:inline-flex!important;align-items:center;justify-content:center;
+  width:28px!important;min-width:28px!important;max-width:28px!important;
+  height:28px!important;min-height:28px!important;max-height:28px!important;
+  padding:0!important;margin:0 0 8px!important;box-sizing:border-box;
+  font-family:inherit;font-size:18px!important;font-weight:600;line-height:1!important;
+  border:1px solid var(--omit-border)!important;border-radius:7px!important;
+  background:#fff!important;color:var(--omit-color)!important;box-shadow:none!important;
+}
+html body .production-quantity-remove>button.production-omit-control.is-restore{--omit-color:#15803d;--omit-border:#b8ddc4;--omit-hover:#f0fdf4}
+html body .production-quantity-remove.is-omitted>button.production-omit-control{margin-bottom:0!important}
+html body .production-quantity-remove>button.production-omit-control:hover:not(:disabled){background:var(--omit-hover)!important}
+html body .production-quantity-remove>button.production-omit-control:focus-visible{outline:2px solid var(--omit-color);outline-offset:2px}
