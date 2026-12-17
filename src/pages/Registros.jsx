@@ -79,17 +79,21 @@ export default function Registros() {
 
   const [totalRows,setTotalRows]=useState(0),[loadingRecords,setLoadingRecords]=useState(true),[recordsError,setRecordsError]=useState(""),[exporting,setExporting]=useState(false);
   const querySeq=useRef(0),mounted=useRef(true),recordsRequest=useRef(null);
+  const loadedPageRef=useRef(null);
+  const [loadedPageKey,setLoadedPageKey]=useState(null);
   const [queryKey,setQueryKey]=useState("{}");
   const filtersKey=JSON.stringify({activities:actividadFiltro.map(x=>x.value),products:productoFiltro.map(x=>x.value),operators:operadorFiltro.map(x=>x.value),search:busquedaTexto.trim(),from:fechaDesde?new Date(fechaDesde+"T00:00:00").toISOString():null,to:fechaHasta?nextLocalDay(fechaHasta):null});
   useEffect(()=>{
     ++querySeq.current;
     recordsRequest.current?.abort();
+    loadedPageRef.current=null;setLoadedPageKey(null);
     setRegistros([]);setFiltrados([]);setTotalRows(0);setRecordsError("");setLoadingRecords(true);
     const timer=setTimeout(()=>{setQueryKey(filtersKey);setPage(1);},250);
     return()=>clearTimeout(timer);
   },[filtersKey]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const pageKey=JSON.stringify([queryKey,page,pageSize]);
 
   useEffect(() => {
     if (!modalAbierto || esNuevo || !registroActual?.originalIdx) return;
@@ -170,16 +174,30 @@ const actualizarRegistros=useCallback(async()=>{
  if(queryKey!==filtersKey)return;
  recordsRequest.current?.abort();
  const controller=new AbortController();recordsRequest.current=controller;
- const seq=++querySeq.current;setLoadingRecords(true);setRecordsError("");
+ // A live update of the same page is a background refresh, not a new load.
+ const background=loadedPageRef.current===pageKey;
+ const seq=++querySeq.current;
+ if(!background){setLoadingRecords(true);setRecordsError("");}
  try{
   const {data,error}=await supabase.rpc("shipping_records_page",{p_page:page,p_page_size:pageSize,p_filters:JSON.parse(queryKey)}).abortSignal(controller.signal);
   if(error)throw error;
   if(!mounted.current||seq!==querySeq.current)return;
-  const rows=shapeRecords(data);setRegistros(rows);setFiltrados(rows);setTotalRows(data.total||0);
-  if(data.page!==page)setPage(data.page);
- }catch(error){if(mounted.current&&seq===querySeq.current&&!controller.signal.aborted){setRegistros([]);setFiltrados([]);setTotalRows(0);setRecordsError(error.message||t("shipping_captures_error"));}}
+  const resolvedPage=Number(data.page)||page;
+  const resolvedKey=JSON.stringify([queryKey,resolvedPage,pageSize]);
+  const rows=shapeRecords(data);
+  loadedPageRef.current=resolvedKey;setLoadedPageKey(resolvedKey);
+  setRegistros(rows);setFiltrados(rows);setTotalRows(data.total||0);setRecordsError("");
+  if(resolvedPage!==page)setPage(resolvedPage);
+ }catch(error){
+  if(mounted.current&&seq===querySeq.current&&!controller.signal.aborted&&!background){
+   loadedPageRef.current=null;setLoadedPageKey(null);
+   setRegistros([]);setFiltrados([]);setTotalRows(0);setRecordsError(error.message||t("shipping_captures_error"));
+  }
+  // A temporary background read failure must not empty the table; the next
+  // realtime notification or fallback poll will retry automatically.
+ }
  finally{if(mounted.current&&seq===querySeq.current)setLoadingRecords(false);}
-},[page,pageSize,queryKey,filtersKey,t]);
+},[page,pageSize,pageKey,queryKey,filtersKey,t]);
 useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;++querySeq.current;recordsRequest.current?.abort();};},[]);
 useEffect(()=>{actualizarRegistros();},[actualizarRegistros,liveVersion]);
 useEffect(()=>{
@@ -486,12 +504,14 @@ useEffect(() => {
   const currentPage = Math.min(Math.max(page, 1), totalPages);
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = startIndex + pageSize;
-  const filasPagina = loadingRecords || recordsError || filtersKey!==queryKey ? [] : filtrados;
+  const visiblePage = loadedPageKey===pageKey && filtersKey===queryKey;
+  const initialLoading = !visiblePage && (loadingRecords || filtersKey!==queryKey);
+  const filasPagina = visiblePage ? filtrados : [];
 
   return (
     <div className="page-container page-container--fluid shipping-page shipping-records">
       <div className="card">
-      <h2>{uiTitle(t("records"))}</h2>{loadingRecords&&<p role="status">{t("loading")}</p>}{recordsError&&<p role="alert">{recordsError}</p>}
+      <h2>{uiTitle(t("records"))}</h2>{initialLoading&&<p role="status">{t("loading")}</p>}{recordsError&&<p role="alert">{recordsError}</p>}
 
       <div>
           <div className="records-filter-toolbar"><div className="shipping-filters" style={{ display: "flex", gap: "10px", marginBottom: "10px" }}>
@@ -513,7 +533,7 @@ useEffect(() => {
               setActividadFiltro([]); setProductoFiltro([]); setOperadorFiltro([]);
               setBusquedaTexto(""); setFechaDesde(""); setFechaHasta("");
             }}>{t("clear_filters")}</BtnSecondary>
-            <BtnSecondary intent="neutral" data-record-action="export" disabled={exporting||loadingRecords} onClick={exportarCSV}>{t("export_csv")}</BtnSecondary>
+            <BtnSecondary intent="neutral" data-record-action="export" disabled={exporting||!visiblePage} onClick={exportarCSV}>{t("export_csv")}</BtnSecondary>
             <BtnPrimary intent="create" data-record-action="new" onClick={() => abrirModal()}>
               ➕ {t("add_record")}
             </BtnPrimary>        
