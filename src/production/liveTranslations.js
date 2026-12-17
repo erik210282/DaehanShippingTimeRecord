@@ -91,4 +91,3 @@ Object.assign(phrases,{edit_time_hint:['Puedes corregir la cantidad y la hora a 
 export function registerLive(i18n){['es','en','ko'].forEach((lang,index)=>i18n.addResourceBundle(lang,'translation',Object.fromEntries(Object.entries(phrases).map(([key,values])=>['pl_'+key,values[index]])),true,true));registerDowntime(i18n);}
 
 
-SRC 
