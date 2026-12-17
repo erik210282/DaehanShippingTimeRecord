@@ -31,7 +31,7 @@ export function downtimeSchedule(report) {
 }
 export function normalizeCapture(report) {
  if(!report)return report;
- return {...report,downtime_events:downtimeSchedule(report).events.map(({_downtime_key,...event})=>event)};
+ return {...report,ends_next_day:!!report.start_time&&!!report.end_time&&report.end_time<report.start_time,downtime_events:downtimeSchedule(report).events.map(({_downtime_key,...event})=>event)};
 }
 export function maximumCompleteBoxes(good,piecesPerBox) {
  const pieces=Number(piecesPerBox),available=Number(good);
@@ -43,3 +43,4 @@ export function downtimeDuration(event){
  const start=clockMinutes(event?.start_time),end=clockMinutes(event?.end_time);
  return start===null||end===null||start===end?'':(end-start+1440)%1440;
 }
+

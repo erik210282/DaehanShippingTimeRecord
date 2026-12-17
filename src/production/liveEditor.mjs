@@ -13,7 +13,7 @@ export function liveEditor(run,action,runs,newId,onlyProduct=false,configuredIds
    if(!sessionItems.has(item_id))available.push({item_id,id:newId(),run_id:newId(),started_at:run.started_at,quantity:'',downtime_events:[],add_to_run_id:run.id});
   }
  }
- return {...reportClock(),action,started_at:run?.started_at,finish_time:'',ends_next_day:false,downtime_events:eventsInEditor(run),id:newId(),capture_group_id:newId(),run_id:run?.id||newId(),session_id:run?.session_id||newId(),station_code:run?.station_code||'',item_id:run?.item_id||'',date:run?localDate(run.started_at):localDate(),time:run?new Date(run.started_at).toTimeString().slice(0,5):'',quantity:['checkpoint','finish'].includes(action)?'':String(run?.latest_quantity??''),shift_hours:String(run?.shift_hours??''),existing:!!run,available_products:available,downtime_item_ids:siblings.length?siblings.map(r=>r.item_id):undefined,...(siblings.length>1?{products:siblings.map(r=>({id:newId(),run_id:r.id,item_id:r.item_id,started_at:r.started_at,quantity:'',selected:!onlyProduct||r.id===run.id,downtime_events:eventsInEditor(r)}))}:{})};
+ return {...reportClock(),action,started_at:run?.started_at,finish_time:'',downtime_events:eventsInEditor(run),id:newId(),capture_group_id:newId(),run_id:run?.id||newId(),session_id:run?.session_id||newId(),station_code:run?.station_code||'',item_id:run?.item_id||'',date:run?localDate(run.started_at):localDate(),time:run?new Date(run.started_at).toTimeString().slice(0,5):'',quantity:['checkpoint','finish'].includes(action)?'':String(run?.latest_quantity??''),shift_hours:String(run?.shift_hours??8),existing:!!run,available_products:available,downtime_item_ids:siblings.length?siblings.map(r=>r.item_id):undefined,...(siblings.length>1?{products:siblings.map(r=>({id:newId(),run_id:r.id,item_id:r.item_id,started_at:r.started_at,quantity:'',selected:!onlyProduct||r.id===run.id,downtime_events:eventsInEditor(r)}))}:{})};
 }
 export function downtimeEditor(edit){return {...edit,downtime_events:selectedDowntime(edit)};}
 export function changeProductDowntime(edit,events){return applySelectedDowntime(edit,events);}
@@ -24,8 +24,8 @@ export function liveSubmission(edit,now=new Date()){
  const start=edit.action==='edit_run'||!edit.existing?localStart(edit.date,edit.time):undefined;
  if((edit.action==='edit_run'||!edit.existing)&&!start)return {error:'pl_start_invalid'};
  if(edit.action==='edit_run')return {action:edit.action,payload:{...edit,started_at:start}};
- if(edit.action==='checkpoint'&&edit.products?.length===0)return {error:'pm_select_products'};
- const rows=edit.products?.length>1?edit.products.filter(p=>edit.action!=='finish'||p.selected!==false):[edit];
+ if(edit.action==='checkpoint'&&(!edit.item_id||edit.products?.length===0))return {error:'pm_select_products'};
+ const rows=Array.isArray(edit.products)?edit.products.filter(p=>edit.action!=='finish'||p.selected!==false).map(p=>edit.products.length===1?{...p,quantity:edit.quantity}:p):[edit];
  if(!rows.length)return {error:'pl_select_finish'};
  const products=[];
  for(const row of rows){
@@ -34,9 +34,10 @@ export function liveSubmission(edit,now=new Date()){
   const capture=progressCapture(merged,now);if(capture.error)return capture;
   products.push({...merged,turns:products.length===0?edit.turns:undefined,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,started_at:start,downtime_events:capture.events,...(edit.action==='finish'?{finished_at:capture.end,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone}:{} )});
  }
- return edit.products?.length>1?{action:edit.action==='finish'?'finish_batch':'checkpoint_batch',payload:{products}}:{action:edit.action,payload:products[0]};
+ return products.length>1?{action:edit.action==='finish'?'finish_batch':'checkpoint_batch',payload:{products}}:{action:edit.action,payload:products[0]};
 }
 
 
 export function sessionForStation(runs,stationCode){return (runs||[]).find(r=>r.station_code===stationCode&&!r.closed_at&&!r.deleted_at);}
+
 

@@ -43,7 +43,7 @@ export function prepareReport(r,bom,profile) {
 
 export function reportMetrics(r,profile) {
  const clock=s=>{const [h,m]=String(s||'').split(':').map(Number);return h*60+m;};
- const elapsed=clock(r.end_time)-clock(r.start_time)+(r.ends_next_day?1440:0);
+ const elapsed=clock(r.end_time)-clock(r.start_time)+(clock(r.end_time)<clock(r.start_time)?1440:0);
  const good=Number(r.machine_quantity||0)-Number(r.scrap_quantity||0)+(r.rework_completed===true?1:-1)*Number(r.rework_quantity||0);
  const packed=r.packing_breakdown?.length?packingTotals(r).pieces:Number(r.full_boxes||0)*Number(profile?.pieces_per_box??r.pieces_per_box??0);
  const carryover=Number(r.carryover_quantity||0),carryoverUsed=Math.min(carryover,packed);
@@ -106,3 +106,4 @@ export function consumptionPreview(r,bom,items,profile) {
 export function packingProfiles(item,bom) {
  return (bom?.inventory_bom_packaging||[]).map(p=>({...p,packing_item_id:null}));
 }
+

@@ -24,8 +24,8 @@ export function mergeShiftEvents(start,end,events=[]){
 }
 const clock=d=>new Date(d).toTimeString().slice(0,5);
 export function reportWithAutomaticBreaks(report,now=new Date()){
- const start=report.started_at?new Date(report.started_at):new Date((report.production_date||report.date||'2000-01-01')+'T'+(report.start_time||report.time||'')+':00');
- const date=new Date(start);if(report.ends_next_day)date.setDate(date.getDate()+1);
+ const start=report.started_at?new Date(report.started_at):new Date((report.start_calendar_date||report.production_date||report.date||'2000-01-01')+'T'+(report.start_time||report.time||'')+':00');
+ const date=new Date(start);const endClock=report.action==='finish'?report.finish_time:report.end_time;if(endClock&&endClock<clock(start))date.setDate(date.getDate()+1);
  let end;
  if(report.action==='finish')end=report.finish_time?new Date(date.getFullYear(),date.getMonth(),date.getDate(),...report.finish_time.split(':').map(Number)):null;
  else if(report.end_time)end=new Date(date.getFullYear(),date.getMonth(),date.getDate(),...report.end_time.split(':').map(Number));
@@ -42,3 +42,4 @@ export function reportWithAutomaticBreaks(report,now=new Date()){
 }
 export const automaticBreakWords={en:{ab_fixed:'Automatic breaks',ab_hint:'Fixed shift breaks are included automatically; only elapsed minutes are deducted.'},es:{ab_fixed:'Descansos automáticos',ab_hint:'Los descansos del turno se incluyen automáticamente; solo se descuentan los minutos transcurridos.'},ko:{ab_fixed:'자동 휴식',ab_hint:'교대별 정해진 휴식이 자동으로 포함되며 경과한 시간만 차감됩니다.'}};
 export function registerAutomaticBreaks(i18n){for(const[lang,copy]of Object.entries(automaticBreakWords))i18n.addResourceBundle(lang,'translation',copy,true,true);}
+

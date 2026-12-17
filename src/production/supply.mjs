@@ -1,3 +1,4 @@
+import {productionDate} from './live.mjs';
 import {localDate} from './live.mjs';
 
 export function partLabel(item){return [item?.part_number,item?.productos?.nombre||item?.part_name||item?.description].filter(Boolean).join(' · ').toUpperCase();}
@@ -35,10 +36,10 @@ export function shiftCapture(edit,sessionId,runs,newId,reports=[]){
  const products=siblings.map(r=>{
   const saved=(edit.products||[edit]).find(p=>p.live_run_id===r.id)||reports.find(p=>p.live_run_id===r.id&&p.status==='draft');
   const downtime_events=saved?.downtime_events??(r.downtime_events||[]).map(d=>({...d,...(['break','lunch'].includes(d.type)?{auto_minutes:(new Date(d.end_at)-new Date(d.start_at))/60000}:{}),start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)}));
-  return {...saved,production_date:saved?.production_date||day(new Date(r.started_at)),start_time:String(saved?.start_time||new Date(r.started_at).toTimeString().slice(0,5)).slice(0,5),end_time:String(saved?.end_time||(r.closed_at?new Date(r.closed_at).toTimeString().slice(0,5):new Date().toTimeString().slice(0,5))).slice(0,5),ends_next_day:saved?.ends_next_day??(r.closed_at?day(new Date(r.started_at))!==day(new Date(r.closed_at)):false),people:saved?.people??'',staff_names:saved?.staff_names||'',downtime_events,id:saved?.id||newId(),item_id:r.item_id,live_run_id:r.id,machine_quantity:saved?.machine_quantity??(r.latest_at?r.latest_quantity:''),scrap_quantity:saved?.scrap_quantity??'0',rework_quantity:saved?.rework_quantity??'0',full_boxes:saved?.full_boxes??'',pallets:saved?.pallets??'0',pieces_per_box:saved?.pieces_per_box??0,note:saved?.note??'',rework_completed:saved?.rework_completed??true,catalog_packing:saved?.catalog_packing??false};
+  return {...saved,production_date:productionDate(r.started_at),start_calendar_date:saved?.start_calendar_date||day(new Date(r.started_at)),start_time:String(saved?.start_time||new Date(r.started_at).toTimeString().slice(0,5)).slice(0,5),end_time:String(saved?.end_time||(r.closed_at?new Date(r.closed_at).toTimeString().slice(0,5):new Date().toTimeString().slice(0,5))).slice(0,5),ends_next_day:saved?.ends_next_day??(r.closed_at?day(new Date(r.started_at))!==day(new Date(r.closed_at)):false),people:saved?.people??'',staff_names:saved?.staff_names||'',downtime_events,id:saved?.id||newId(),item_id:r.item_id,live_run_id:r.id,machine_quantity:saved?.machine_quantity??(r.latest_at?r.latest_quantity:''),scrap_quantity:saved?.scrap_quantity??'0',rework_quantity:saved?.rework_quantity??'0',full_boxes:saved?.full_boxes??'',pallets:saved?.pallets??'0',pieces_per_box:saved?.pieces_per_box??0,note:saved?.note??'',rework_completed:saved?.rework_completed??true,catalog_packing:saved?.catalog_packing??false};
  });
  const downtime_events=draft?.downtime_events||(first.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)}));
- return {...edit,...draft,...products[0],products,machine_session_id:first.session_id||first.id,shift_session_id:sessionId,group_id:first.session_id||first.id,capture_group_id:draft?.capture_group_id||first.session_id||first.id,station_code:first.station_code,production_date:day(date),start_time:date.toTimeString().slice(0,5),end_time:end?end.toTimeString().slice(0,5):new Date().toTimeString().slice(0,5),ends_next_day:day(date)!==day(end||new Date()),people:draft?.people??'',report_mode:'production',downtime_events};
+ return {...edit,...draft,...products[0],products,machine_session_id:first.session_id||first.id,shift_session_id:sessionId,group_id:first.session_id||first.id,capture_group_id:draft?.capture_group_id||first.session_id||first.id,station_code:first.station_code,production_date:productionDate(date),start_calendar_date:day(date),start_time:date.toTimeString().slice(0,5),end_time:end?end.toTimeString().slice(0,5):new Date().toTimeString().slice(0,5),ends_next_day:day(date)!==day(end||new Date()),people:draft?.people??'',report_mode:'production',downtime_events};
 }
 export function shiftOptions(runs,items,stations=[]){
  const seen=new Set();return runs.filter(r=>{const key=(r.session_id||r.id)+(r.closed_at?'|closed':'|active');if(seen.has(key))return false;seen.add(key);return true;}).map(r=>({value:r.closed_at?'closed:'+r.id:r.session_id||r.id,label:[r.station_code,stations.find(s=>s.code===r.station_code)?.name].filter(Boolean).join(' · ')+' · '+new Date(r.started_at).toLocaleString()+' · '+runs.filter(p=>(p.session_id||p.id)===(r.session_id||r.id)&&(!r.closed_at?!p.closed_at:!!p.closed_at)).map(p=>partLabel(items.find(i=>i.id===p.item_id))).join(' / ')}));
@@ -119,4 +120,11 @@ export function loadableRawIds(data,stations,items,stationCode){
 }
 export function rawReceivingStations(data,stations,items){
  return stations.filter(station=>station.active&&loadableRawIds(data,stations,items,station.code).length>0);
+}
+
+
+export function autoDailySession(edit,runs,reports,newId){
+ const open=runs.filter(r=>r.station_code===edit.station_code&&!r.closed_at&&!r.deleted_at&&new Date(r.started_at)<=new Date());
+ const sessions=[...new Set(open.map(r=>r.session_id||r.id))];if(sessions.length!==1)return null;
+ return shiftCapture(edit,sessions[0],runs,newId,reports);
 }

@@ -1,5 +1,5 @@
 import {mergeShiftEvents} from './automaticBreaks.mjs';
-import {localDate,localStart,dayRange,liveKpis} from './live.mjs';
+import {localDate,localStart,dayRange,liveKpis,automaticEnd} from './live.mjs';
 import {downtimeSchedule} from './capture.mjs';
 
 export const effectiveShiftHours=hours=>Number(hours)===10?9.3:7.5;
@@ -11,10 +11,9 @@ export function synchronizedTargets(target,key,value){
 export function eventsInEditor(run){return (run?mergeShiftEvents(run.started_at,run.closed_at||new Date(),run.downtime_events||[]):[]).map(d=>({...d,...(['break','lunch'].includes(d.type)?{auto_minutes:(new Date(d.end_at)-new Date(d.start_at))/60000}:{}),start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5)}));}
 export function progressCapture(edit,now=new Date()){
  const start=edit.started_at||localStart(edit.date,edit.time);
- const finishDay=new Date(start);if(edit.ends_next_day)finishDay.setDate(finishDay.getDate()+1);
- const end=edit.action==='finish'?localStart(edit.finish_date||localDate(finishDay),edit.finish_time):edit.recorded_at||now.toISOString();
+ const end=edit.action==='finish'?automaticEnd(start,edit.finish_time):edit.recorded_at||now.toISOString();
  if(!start||!end||new Date(end)<=new Date(start)||new Date(end)>now)return {error:'pl_finish_invalid'};
- const a=new Date(start),b=new Date(end),report={start_time:a.toTimeString().slice(0,5),end_time:b.toTimeString().slice(0,5),ends_next_day:localDate(a)!==localDate(b),production_date:localDate(a),downtime_events:edit.downtime_events||[]};
+ const a=new Date(start),b=new Date(end),report={start_time:a.toTimeString().slice(0,5),end_time:b.toTimeString().slice(0,5),ends_next_day:localDate(a)!==localDate(b),production_date:localDate(a),start_calendar_date:localDate(a),downtime_events:edit.downtime_events||[]};
  const schedule=downtimeSchedule(report);
  if(report.downtime_events.length&&schedule.error)return {error:schedule.error};
  const events=schedule.events.map(({_downtime_key,...d})=>{
@@ -59,7 +58,7 @@ export function reportingCuts(run,end,closed=true){
 }
 export function dashboardTable(runs,checkpoints,day,now=new Date(),endDay=day){
  const first=dayRange(day),last=dayRange(endDay),range=first&&last?{p_from:first.p_from,p_to:last.p_to}:null;if(!range||!runs.length)return {columns:[],rows:[]};
- const dayEnd=new Date(range.p_to).getTime();
+ const dayEnd=new Date(range.p_to);dayEnd.setDate(dayEnd.getDate()+1);
  const rows=runs.map(run=>{
   const start=new Date(run.started_at).getTime();
   const reports=checkpoints.filter(c=>c.run_id===run.id&&new Date(c.recorded_at)>=start&&new Date(c.recorded_at)<dayEnd&&new Date(c.recorded_at)<=now).sort((a,b)=>new Date(a.recorded_at)-new Date(b.recorded_at)||String(a.id).localeCompare(String(b.id)));
@@ -96,4 +95,5 @@ export function dashboardColumnLabel(column,t,language){
  const label=t(column.final?'pl_final_report':column.index===0?'pl_report_start':column.index===1?'pl_first_report':'pl_numbered_report',{number:column.index});
  return label+(column.time?' ('+column.time.toLocaleTimeString(language,{hour:'numeric',minute:'2-digit'})+')':'');
 }
+
 

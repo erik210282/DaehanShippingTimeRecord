@@ -1,6 +1,6 @@
 import {productionReferences} from '../production/referenceCache.mjs';
 import ProductionForceClose from '../production/ProductionForceClose';
-import {localDate} from '../production/live.mjs';
+import {localDate,productionDate} from '../production/live.mjs';
 import {reportActionState,reportNeedsCompletion,machineReviewState,machineReviewPayload,datedStationSummary,summaryPrintReport,machineReviewRows,machineReportGroups} from '../production/machineReports.mjs';
 import {dailyReportClock} from '../production/reportClock.mjs';
 import {registerReportClock} from '../production/reportClockWords';
@@ -25,7 +25,7 @@ import {groupedReportRows,groupQuantity,dailyProducts,selectProducts,switchProdu
 
 import ProductionSupply,{ProductionSupplyAlerts} from '../production/ProductionSupply';
 import {useSupply} from '../production/useSupply';
-import {shiftCapture,shiftOptions,reportSession,workstationOptions} from '../production/supply.mjs';
+import {autoDailySession,workstationOptions} from '../production/supply.mjs';
 import {registerSupply} from '../production/supplyTranslations';
 import ProductionLive from '../production/ProductionLive';
 
@@ -80,7 +80,7 @@ const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return da
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 
 registerReportClock(i18n);
-const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:true,catalog_packing:false});
+const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'production',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:true,catalog_packing:false});
 
 const productionModalStyle={
 
@@ -112,7 +112,7 @@ export default function Production({access}) {
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
 
  const [filter,setFilter]=useState(''),[stationFilter,setStationFilter]=useState(''),[machineType,setMachineType]=useState(''),[statusFilter,setStatusFilter]=useState(''),[dateFilters,setDateFilters]=useState({});
- const defaultsToToday = tab === 'records' ? localDate() : '';
+ const defaultsToToday = tab === 'records' ? productionDate() : '';
  const {from=defaultsToToday,to=defaultsToToday}=dateFilters[tab]||{};
  const setFrom=from=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],from}}));
  const setTo=to=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],to}}));
@@ -293,7 +293,7 @@ export default function Production({access}) {
 
    [t('inv_part')]:partLabel(itemFor(r)),[t('pr_reporter')]:reporterName(r.created_by),[t('description')]:itemFor(r)?.description,
 
-   [t('pr_start')]:r.start_time,[t('rp_time')]:r.end_time,[t('rp_saved')]:r.created_at,[t('pr_next_day')]:t(r.ends_next_day?'yes':'no'),
+   [t('pr_start')]:r.start_time,[t('rp_time')]:r.end_time,[t('rp_saved')]:r.created_at,
 
    [t('pr_total_hours')]:r.elapsed_minutes/60,[t('pr_worked_hours')]:reportMetrics(r).worked/60,[t('pr_labor_hours')]:reportMetrics(r).laborHours,
 
@@ -317,7 +317,7 @@ export default function Production({access}) {
  const eProfile=edit?profileFor(edit,eBom):null;
 
  const semiOutput=edit&&itemFor(edit)?.category==='SEMI';
- const canPack=edit&&dailyProducts(edit).some(row=>itemFor(row)?.category==='FG');
+ 
  const captured=edit?captureWithCarryover(edit,eBom):null;
 
  const metrics=edit?reportMetrics(captured,eProfile):null;
@@ -415,29 +415,29 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('inv_station_code'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:current.products?.map(row=>({...row,carryover_quantity:null}))};return current.created_at?next:selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items,['FG','SEMI'],dailyProducts(current).map(p=>p.item_id)),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('inv_station_code'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:current.products?.map(row=>({...row,carryover_quantity:null}))};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items,['FG','SEMI'],dailyProducts(current).map(p=>p.item_id)),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
    <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>(edit.shift_session_id||edit.live_run_id?supply.data.runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')).map(r=>r.item_id):workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 
- <CatalogSelect label={uiTitle(t('ps_session'))} disabled={!!edit.created_at} value={reportSession(edit,supply.data.runs,data.items,data.stations,t('ps_manual')).value} onChange={session=>setEdit(v=>shiftCapture(v,session,supply.data.runs,()=>crypto.randomUUID(),data.reports))} options={reportSession(edit,supply.data.runs,data.items,data.stations,t('ps_manual')).options}/>
+ 
 
-   <CatalogSelect label={uiTitle(t('pr_report_mode'))} value={canPack?edit.report_mode:'production'} onChange={report_mode=>setEdit(changeDailyShared(edit,{report_mode}))} options={(canPack?['production','packing']:['production']).map(value=>({value,label:t('pr_mode_'+value)}))}/>
+   
 
   </div></section>
 
   <section className="production-section"><h3>{uiTitle(t('pr_shift_section'))}</h3><div className="production-form-grid production-form-grid-four">
 
-   <CatalogInput readOnly={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_date'))} required type="date" value={edit.production_date} onChange={ev=>setEdit(changeDailyShared(edit,{production_date:ev.target.value}))}/>
+   <CatalogInput readOnly={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pl_start_date'))} required type="date" value={edit.start_calendar_date||edit.production_date} onChange={ev=>setEdit(changeDailyShared(edit,{start_calendar_date:ev.target.value}))}/>
 
    <ProductionClockInput disabled={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_start'))} value={edit.start_time} onChange={start_time=>setEdit(changeDailyShared(edit,{start_time}))}/>
 
-   <ProductionClockInput label={uiTitle(t('rp_daily'))} value={edit.end_time} onChange={end_time=>setEdit(changeDailyShared(edit,{end_time}))}/><p className="inv-muted">{t('rp_help')}</p>
+   {edit.start_calendar_date&&edit.production_date!==edit.start_calendar_date&&<p className="inv-muted">{t("pr_date")}: {edit.production_date}</p>}<ProductionClockInput label={uiTitle(t('rp_daily'))} value={edit.end_time} onChange={end_time=>setEdit(changeDailyShared(edit,{end_time}))}/><p className="inv-muted">{t('rp_help')}</p>
 
    {numeric('people','pr_people',{min:1})}
 
    {isTurntable(stationFor(edit))&&numeric('turns','pr_turns')}
 
-  </div><label className="catalog-checkbox"><input type="checkbox" checked={edit.ends_next_day} onChange={ev=>setEdit(changeDailyShared(edit,{ends_next_day:ev.target.checked}))}/>{t('pr_next_day')}</label><ProductionStaffNames report={edit} onChange={report=>setEdit(changeDailyShared(edit,{staff_names:report.staff_names}))}/><p className="inv-muted">{t('pr_time_format')}</p></section>
+  </div><ProductionStaffNames report={edit} onChange={report=>setEdit(changeDailyShared(edit,{staff_names:report.staff_names}))}/><p className="inv-muted">{t('pr_time_format')}</p></section>
 
   {dailyProducts(edit).length>1&&<CatalogSelect multi label={uiTitle(t('pl_downtime_product'))} value={affectedIds(edit,dailyProducts(edit))} onChange={downtime_item_ids=>setEdit({...edit,downtime_item_ids})} options={dailyProducts(edit).map(r=>({value:r.item_id,label:partLabel(itemFor(r))}))}/>}<ProductionDowntimes disabled={dailyProducts(edit).length>1&&!affectedIds(edit,dailyProducts(edit)).length} report={{...edit,downtime_events:selectedDowntime(edit,dailyProducts(edit))}} captured={captured} onChange={report=>setEdit(applySelectedDowntime(edit,report.downtime_events,dailyProducts(edit)))}/><ProductionExtraWork report={edit} onChange={report=>setEdit(changeDailyShared(edit,{break_work:report.break_work}))}/>
 
@@ -531,6 +531,7 @@ export default function Production({access}) {
  </>;
 
 }
+
 
 
 
