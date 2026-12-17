@@ -90,6 +90,7 @@ html body #root .progress-summary-table button[data-ui-intent]{white-space:nowra
 .production-report-portal .production-section{min-width:0}
 
 /* Compact product exclusion/restoration controls, aligned to the quantity input. */
+.production-report-surface .live-form-grid:has(>.production-quantity-remove){margin-top:12px}
 .production-quantity-remove{display:flex;align-items:flex-end;gap:8px;min-width:0}
 .production-quantity-remove>:not(.production-omit-control){flex:1;min-width:0}
 .production-quantity-remove .catalog-field{margin:0!important;width:100%}
