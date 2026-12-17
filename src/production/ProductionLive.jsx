@@ -31,6 +31,42 @@ import {registerLive} from './liveTranslations';
 import i18n from '../i18n/i18n';
 registerReportTools(i18n);registerSupply(i18n);registerLive(i18n);registerMulti(i18n);
 const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return data;};
+const downtimeWords={
+ dr_title:['Registros de paros','Downtime Records','정지 기록'],
+ dr_type:['Tipo','Type','유형'],dr_code:['Código','Code','코드'],dr_reason:['Motivo','Reason','사유'],
+ dr_start:['Inicio','Start','시작'],dr_end:['Fin','End','종료'],dr_minutes:['Minutos','Minutes','분'],
+ dr_empty:['No hay paros registrados.','No downtime records.','정지 기록이 없습니다.'],
+ dr_load_error:['No se pudieron cargar todos los registros de paros.','Could not load all downtime records.','모든 정지 기록을 불러오지 못했습니다.'],
+ dr_refresh:['Actualizar','Refresh','새로 고침'],
+ dr_notes:['Notas','Notes','비고']
+};
+['es','en','ko'].forEach((lang,index)=>i18n.addResourceBundle(lang,'translation',Object.fromEntries(Object.entries(downtimeWords).map(([key,values])=>[key,values[index]])),true,true));
+async function loadDowntimeEntries(from,to){
+ const a=dayRange(from),b=dayRange(to);if(!a||!b)return [];
+ const rows=[];for(let offset=0;;offset+=500){
+  const chunk=await unwrap(supabase.from('production_downtime_entries').select('id,station_code,item_ids,code,description,planned,start_at,end_at,notes,created_by').gte('start_at',a.p_from).lt('start_at',b.p_to).order('start_at',{ascending:false}).order('id').range(offset,offset+499));
+  rows.push(...chunk);if(chunk.length<500)return rows;
+ }
+}
+function downtimeRows(entries,runs,items,stations,reporters,from,to,t){
+ const rows=new Map();
+ const append=(key,entry,ids)=>{const old=rows.get(key);if(old){old.item_ids=[...new Set([...old.item_ids,...ids])];return;}rows.set(key,{...entry,key,item_ids:[...new Set(ids)]});};
+ for(const entry of entries)append('entry:'+entry.id,entry,entry.item_ids||[]);
+ for(const run of runs)for(const event of run.downtime_events||[]){
+  if(event.automatic||event.type==='inactive'||!event.start_at||!event.end_at)continue;
+  const start=+new Date(event.start_at),end=+new Date(event.end_at);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue;
+  const key=event.entry_id?'entry:'+event.entry_id:'manual:'+JSON.stringify([run.station_code,start,end,event.code_id||event.code||event.type,event.note||'',event.planned===true]);
+  append(key,{station_code:run.station_code,code:event.code,description:event.code_name||t('pr_downtime_'+event.type),planned:event.planned===true||['break','lunch'].includes(event.type),start_at:event.start_at,end_at:event.end_at,notes:event.note,created_by:event.created_by},[run.item_id]);
+ }
+ return [...rows.values()].filter(row=>{const date=productionDate(row.start_at);return date>=from&&date<=to;}).sort((a,b)=>+new Date(b.start_at)-+new Date(a.start_at)).map(row=>{
+  const station=stations.find(s=>s.code===row.station_code),parts=groupedReportRows(row.item_ids.map(item_id=>({item_id})),items).map(part=>part.groupLabel||partLabel(items.find(i=>i.id===part.item_id))).join(' / ');
+  const date=productionDate(row.start_at),kind=t(row.planned?'dt_planned':'dt_unplanned'),reporter=reporters.find(p=>p.uid===row.created_by)?.nombre||'—';
+  const time=value=>new Date(value).toLocaleString(i18n.language,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+  return {...row,station,values:[date,dashboardStationLabel(row.station_code,stations),parts||'—',kind,row.code||'—',row.description||'—',time(row.start_at),time(row.end_at),((+new Date(row.end_at)-+new Date(row.start_at))/60000).toLocaleString('en-US',{maximumFractionDigits:2}),reporter,row.notes||'—']};
+ });
+}
+const downtimeHeaderKeys=['pr_date','pr_station','inv_part','dr_type','dr_code','dr_reason','dr_start','dr_end','dr_minutes','pr_reporter','dr_notes'];
+
 const red={background:'#dc3545',color:'#fff',borderColor:'#dc3545'};
 // Custom ReactModal classes omit default content styles; keep the surface opaque.
 const modal={overlay:{position:'fixed',inset:0,zIndex:10000,backgroundColor:'#0f172a99',display:'flex',alignItems:'center',justifyContent:'center',padding:16},content:{position:'relative',inset:'auto',width:'min(760px,100%)',maxHeight:'calc(100dvh - 32px)',overflow:'auto',boxSizing:'border-box',border:'1px solid #e2e8f0',borderRadius:16,padding:0,backgroundColor:'#fff',boxShadow:'0 24px 60px rgba(15,23,42,.25)'}};
@@ -71,8 +107,9 @@ export function MachineLineCard({group,items,station,t,format,checkpoints,report
 
 export default function ProductionLive({items,stations,supervisor,leader=false,reporterName,reporters=[],mode='partial',finishRun,onFinishHandled,supply}){
  const {t}=useTranslation(),[snapshot,setSnapshot]=useState({targets:[],runs:[],checkpoints:[]}),[ready,setReady]=useState(false),[error,setError]=useState(''),[edit,setEdit]=useState(null),[quick,setQuick]=useState(null),[lifecycle,setLifecycle]=useState(null),[target,setTarget]=useState(null),[confirmation,setConfirmation]=useState(null),[undo,setUndo]=useState(null),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[day,setDay]=useState(productionDate()),[endDay,setEndDay]=useState(productionDate()),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[machineType,setMachineType]=useState(''),[exporting,setExporting]=useState(false);
+ const [downtimeEntries,setDowntimeEntries]=useState([]),[downtimeFailed,setDowntimeFailed]=useState(false),[downtimeQuery,setDowntimeQuery]=useState(''),[downtimePage,setDowntimePage]=useState(1),[downtimeSize,setDowntimeSize]=useState(5),[downtimeType,setDowntimeType]=useState('');
  const live=useRef(true),lock=useRef(false),seq=useRef(0);
- const refresh=useCallback(async()=>{const today=productionDate(),range=productionReportRange(mode==='partial'?today:day,mode==='partial'?today:endDay,mode==='partial');if(!range)throw Error('pl_start_invalid');const n=++seq.current;const s=await unwrap(supabase.rpc('production_live_snapshot_range',range));if(live.current&&n===seq.current){setSnapshot(s);setReady(true);}},[day,endDay,mode]);
+ const refresh=useCallback(async()=>{const today=productionDate(),range=productionReportRange(mode==='partial'?today:day,mode==='partial'?today:endDay,mode==='partial');if(!range)throw Error('pl_start_invalid');const n=++seq.current;const [s,downtime]=await Promise.all([unwrap(supabase.rpc('production_live_snapshot_range',range)),mode==='targets'?Promise.resolve({rows:[]}):loadDowntimeEntries(mode==='partial'?today:day,mode==='partial'?today:endDay).then(rows=>({rows})).catch(()=>({rows:[],failed:true}))]);if(live.current&&n===seq.current){setSnapshot(s);setDowntimeEntries(downtime.rows);setDowntimeFailed(!!downtime.failed);setReady(true);}},[day,endDay,mode]);
  useEffect(()=>{live.current=true;setReady(false);refresh().catch(e=>live.current&&setError(t(e.message,{defaultValue:t('pr_load_error')})));const off=subscribeUpdates(supabase,'production-live',['catalog_updates'],()=>refresh().catch(()=>{}));return()=>{live.current=false;++seq.current;off();};},[refresh,t]);
  const format=v=>v==null?'—':Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
  const unsortedRuns=activeFirst(snapshot.runs.filter(r=>inProductionRange(r,mode==='partial'?productionDate():day,mode==='partial'?productionDate():endDay,mode==='partial')&&(!machineType||stations.some(station=>station.code===r.station_code&&station.machine_type===machineType))&&(mode==='partial'||(!filter||r.station_code===filter)&&matchRun(r,items,search,status)))),runs=mode!=='targets'?dashboardStationOrder(unsortedRuns,stations):unsortedRuns,active=runs.filter(r=>!r.closed_at);
@@ -85,7 +122,10 @@ export default function ProductionLive({items,stations,supervisor,leader=false,r
  const historyFiltered=reports.filter(c=>matchesTable(runs.find(r=>r.id===c.run_id),historyQuery,c.reporter_name||reporters.find(p=>p.uid===c.created_by)?.nombre));
  const paged=(rows,page,size)=>{const pages=Math.max(1,Math.ceil(rows.length/size)),current=Math.max(1,Math.min(page,pages));return {rows:rows.slice((current-1)*size,current*size),current,pages,total:rows.length};};
  const summarySlice=paged(summaryFiltered,summaryPage,summarySize),historySlice=paged(historyFiltered,historyPage,historySize);
- useEffect(()=>{setSummaryPage(1);setHistoryPage(1);},[mode,day,endDay,machineType]);
+
+ const downtimeFiltered=downtimeRows(downtimeEntries,snapshot.runs,items,stations,reporters,mode==='partial'?productionDate():day,mode==='partial'?productionDate():endDay,t).filter(row=>(!machineType||row.station?.machine_type===machineType)&&(!filter||mode==='partial'||row.station_code===filter)&&(!downtimeType||row.planned===(downtimeType==='planned'))&&(!downtimeQuery||[...row.values,row.station?.machine_type].join(' ').toLowerCase().includes(downtimeQuery.trim().toLowerCase())));
+ const downtimeSlice=paged(downtimeFiltered,downtimePage,downtimeSize);
+ useEffect(()=>{setSummaryPage(1);setHistoryPage(1);setDowntimePage(1);},[mode,day,endDay,machineType]);
  const paging=(slice,query,setQuery,size,setSize,setPage)=><TableFilterPagination slice={slice} query={query} size={size} onQueryChange={v=>{setQuery(v);setPage(1);}} onSizeChange={v=>{setSize(v);setPage(1);}} onPageChange={setPage}/>;
 
  const ownSupply=useSupply(!supply);
@@ -147,6 +187,12 @@ const full=detailedTable(headers,rows,mode==='dashboard'?dashboard.rows.map(row=
 
  {!runs.length&&<p className="live-empty">{t('pl_no_active')}</p>}
  <><div className="live-section-heading"><h3>{uiTitle(t('pl_dashboard_summary'))}</h3><span>{mode==='partial'?productionDate():day} — {mode==='partial'?productionDate():endDay}</span></div>{paging(summarySlice,summaryQuery,setSummaryQuery,summarySize,setSummarySize,setSummaryPage)}<div className="table-wrap"><table className="table live-table progress-summary-table"><thead><tr><th>{uiTitle(t('pr_date'))}</th><th>{uiTitle(t('pr_station'))}</th><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('pr_reporter'))}</th>{dashboard.columns.map(column=><th key={column.index}>{dashboardColumnLabel(column,t,i18n.language)}</th>)}{['result','efficiency','average_uph','uph_target','working_hours','unplanned_minutes'].map(k=><th key={k}>{uiTitle(t('pl_'+k))}</th>)}{mode==='partial'&&<th>{uiTitle(t('actions'))}</th>}</tr></thead><tbody>{summarySlice.rows.map(row=><tr key={row.run.id} className={'live-report-row live-'+(row.efficiency==null?'pending':row.efficiency<Number(row.run.critical_percent)?'critical':row.efficiency<Number(row.run.warning_percent)?'warning':'on_track')}><td>{productionDate(row.run.started_at)}</td><td>{dashboardStationLabel(row.run.station_code,stations)}</td><td>{partLabel(items.find(i=>i.id===row.run.item_id))}</td><td>{latestReporter(row)}</td>{row.cells.map((n,index)=><td key={index} title={row.recordedTimes[index]?.toLocaleString(i18n.language)}>{n===null?'—':format(n)}{!dashboard.columns[index].time&&<small>{row.labelTimes[index]?.toLocaleTimeString(i18n.language,{hour:'numeric',minute:'2-digit'})}</small>}</td>)}<td>{format(row.quantity)}</td><td>{row.efficiency==null?(row.run.shift_target===null?t('pl_target_pending'):'—'):format(row.efficiency)+'%'}</td><td>{format(row.average)}</td><td>{format(row.target)}</td><td>{format(row.working)}</td><td>{format(row.downtime)}</td>{mode==='partial'&&<td><div className="live-row-actions">{!row.run.closed_at&&row.run.can_continue!==false&&<><BtnPrimary intent="create" disabled={busy} onClick={()=>open(row.run,'checkpoint')}>{t('pl_capture')}</BtnPrimary><BtnSecondary intent="confirm" disabled={busy} onClick={()=>closeRun(row.run,true)}>{t('pl_finish_product')}</BtnSecondary></>}{row.run.can_manage!==false&&<><BtnEditDark intent="neutral" disabled={busy} onClick={()=>open(row.run,'edit_run')}>{t('edit')}</BtnEditDark><BtnDanger intent="danger" disabled={busy} onClick={()=>deleteLatest(row.run)}>{t('delete')}</BtnDanger></>}</div></td>}</tr>)}</tbody></table></div></>
+ <div className="live-section-heading"><h3>{t('dr_title')}</h3><span>{mode==='partial'?productionDate():day} — {mode==='partial'?productionDate():endDay} · {downtimeSlice.total}</span></div>
+ <div className="report-actions"><Select label={t('dr_type')} value={downtimeType} onChange={value=>{setDowntimeType(value);setDowntimePage(1);}} options={[{value:'',label:t('pl_all')},{value:'planned',label:t('dt_planned')},{value:'unplanned',label:t('dt_unplanned')}]}/><BtnSecondary intent="neutral" type="button" onClick={()=>refresh().catch(()=>setDowntimeFailed(true))}>{t('dr_refresh')}</BtnSecondary></div>
+ {paging(downtimeSlice,downtimeQuery,setDowntimeQuery,downtimeSize,setDowntimeSize,setDowntimePage)}
+ {downtimeFailed&&<p role="alert">{t('dr_load_error')}</p>}
+ <div className="table-wrap"><table className="table live-table"><thead><tr>{downtimeHeaderKeys.map(k=><th key={k}>{uiTitle(t(k))}</th>)}</tr></thead><tbody>{downtimeSlice.rows.map(row=><tr key={row.key}>{row.values.map((value,i)=><td key={i}>{value}</td>)}</tr>)}</tbody></table></div>
+ {!downtimeSlice.total&&!downtimeFailed&&<p className="live-empty">{t('dr_empty')}</p>}
  {mode==='partial'&&<> <div className="live-section-heading"><h3>{uiTitle(t('pl_history'))}</h3><span>{productionDate()} · {reports.length}</span></div>
  {paging(historySlice,historyQuery,setHistoryQuery,historySize,setHistorySize,setHistoryPage)}<div className="table-wrap"><table className="table live-table"><thead><tr>{['pr_station','inv_part','pr_reporter','pl_history_start','rp_time','rp_saved','pl_quantity','pr_turns','pl_expected','pl_attainment','status','actions'].map(k=><th key={k}>{uiTitle(t(k))}</th>)}</tr></thead><tbody>{historySlice.rows.map(c=>{const r=snapshot.runs.find(r=>r.id===c.run_id),k=checkpointKpis(r,c),performance=k.performance;return <tr key={c.id} className={'live-report-row live-'+performance}><td>{dashboardStationLabel(r.station_code,stations)}</td><td>{partLabel(items.find(i=>i.id===r.item_id))}</td><td>{c.reporter_name||reporters.find(person=>person.uid===c.created_by)?.nombre||'—'}</td><td>{new Date(r.started_at).toLocaleString(i18n.language)}</td><td>{new Date(c.recorded_at).toLocaleString(i18n.language)}</td><td>{c.submitted_at?new Date(c.submitted_at).toLocaleString(i18n.language):'—'}</td><td>{format(c.quantity)}</td><td>{c.turns==null?'—':format(c.turns)}</td><td>{format(k.expected)}</td><td><strong>{attainmentLabel(k,t,format)}</strong></td><td><span className={'live-badge live-'+performance}>{performanceLabel(k,t)}</span></td><td><div className="live-row-actions">{r.can_manage!==false&&<><BtnEditDark intent="neutral" onClick={()=>reportEdit(c)}>{t('edit')}</BtnEditDark><BtnDanger intent="danger" onClick={()=>confirm('delete_checkpoint',{id:c.id})}>{t('delete')}</BtnDanger></>}</div></td></tr>;})}</tbody></table></div>
 </>}
