@@ -311,7 +311,7 @@ export const TablePagination = ({
 };
 
 /** Shared compact search and pagination toolbar; controls use the canonical 44px height. */
-export function TableFilterPagination({slice,query,onQueryChange,size,onSizeChange,onPageChange,pageSizeOptions=[5,10,25]}){
+export function TableFilterPagination({slice,query,onQueryChange,size,onSizeChange,onPageChange,pageSizeOptions=[5,10,25],extraControls}){
  const {t}=useTranslation();
  return <div className="table-filter-pagination">
   <DSInput className="table-filter-search" type="search" aria-label={t('search')} placeholder={t('search')} value={query} onChange={e=>onQueryChange(e.target.value)}/>
@@ -321,5 +321,6 @@ export function TableFilterPagination({slice,query,onQueryChange,size,onSizeChan
    <span className="table-filter-page-count" aria-live="polite">{slice.current} / {slice.pages} · {slice.total}</span>
    <BtnSecondary type="button" intent="neutral" aria-label={t('next','Next')} disabled={slice.current>=slice.pages} onClick={()=>onPageChange(slice.current+1)}>›</BtnSecondary>
   </div>
+  {extraControls&&<div className="table-pagination" style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,minWidth:0,maxWidth:'100%',width:'auto',margin:0}}>{extraControls}</div>}
  </div>;
 }
