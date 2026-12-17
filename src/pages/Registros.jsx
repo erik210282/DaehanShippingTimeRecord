@@ -95,17 +95,17 @@ export default function Registros() {
   const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
-    if (!modalAbierto || esNuevo || !registroActual?.idx) return;
+    if (!modalAbierto || esNuevo || !registroActual?.originalIdx) return;
     let activo = true;
     setLineasRegistro([]);
     supabase.from("shipping_lines")
       .select("producto, idx_line, primera_etiqueta")
-      .eq("idx", registroActual.idx)
+      .eq("idx", registroActual.originalIdx)
       .then(({ data, error }) => {
         if (activo && !error) setLineasRegistro(data || []);
       });
     return () => { activo = false; };
-  }, [modalAbierto, esNuevo, registroActual?.idx]);
+  }, [modalAbierto, esNuevo, registroActual?.originalIdx]);
 
   const parseFecha = (fecha) => {
     if (!fecha) return null;
@@ -222,6 +222,7 @@ useEffect(() => {
 
     setRegistroActual({
       ...registro,
+      originalIdx: registro.idx,
       notas: registro.comentario_actividad ?? registro.notas ?? "",
       productos: Array.isArray(registro.productos)
         ? registro.productos
@@ -664,6 +665,11 @@ useEffect(() => {
             value={registroActual?.idx}
             onChange={(e) => setRegistroActual({ ...registroActual, idx: e.target.value })}
           />
+          {!esNuevo && registroActual?.originalIdx && registroActual.idx.trim() !== registroActual.originalIdx.trim() && (
+            <p role="status" style={{margin:"6px 0 12px",color:"#64748b",fontSize:13}}>
+              {({es:"Al guardar, se corregirá el IDX de todo el embarque, incluidas las actividades y etiquetas.",en:"Saving will correct the IDX for the entire shipment, including activities and labels.",ko:"저장하면 활동 및 라벨을 포함한 전체 출하의 IDX가 수정됩니다."})[i18n.language?.slice(0,2)] || "Saving will correct the IDX for the entire shipment, including activities and labels."}
+            </p>
+          )}
 
           <DSSelect options={selectActividades} value={selectActividades.find((i) => i.value === registroActual?.actividad)} onChange={(e) => setRegistroActual({ ...registroActual, actividad: e.value })} placeholder={t("select_activity")} />
 
