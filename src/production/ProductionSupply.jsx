@@ -37,8 +37,9 @@ export function ProductionSupplyAlerts({enabled,items=[],rows=[]}){
  const {t}=useTranslation(),{alerts,dismiss}=useSupplyAlerts(rows,enabled);
  return <Modal portalClassName="production-report-portal" isOpen={alerts.length>0} style={modal} contentLabel={uiTitle(t('ps_low'))} onRequestClose={dismiss}><h2>{uiTitle(t('ps_low'))}</h2>{alerts.map(r=><p key={r.station_code+r.item_id}>{r.station_code} · {partLabel(items.find(i=>i.id===r.item_id))} · {t('ps_eta')}: {r.minutes===null?'—':Math.round(r.minutes)}</p>)}<BtnPrimary intent="confirm" onClick={dismiss}>{t('pl_ack')}</BtnPrimary></Modal>;
 }
-export default function ProductionSupply({items,stations,manage,mode,onCloseShift}){
- const {t}=useTranslation(),{data,rows,ready,error,setError,refresh}=useSupply(),[planEdit,setPlanEdit]=useState(null),[history,setHistory]=useState(null),[edit,setEdit]=useState(null),[busy,setBusy]=useState(false),[scheduleKey,setScheduleKey]=useState(null),lock=useRef(false);
+export default function ProductionSupply({items,stations,manage,mode,onCloseShift,supply}){
+ const ownSupply=useSupply(!supply);
+ const {t}=useTranslation(),{data,rows,ready,error,setError,refresh}=supply||ownSupply,[planEdit,setPlanEdit]=useState(null),[history,setHistory]=useState(null),[edit,setEdit]=useState(null),[busy,setBusy]=useState(false),[scheduleKey,setScheduleKey]=useState(null),lock=useRef(false);
  const machine=useMachineBom(mode==='shifts'),planData={...machine.data,items,stations,runs:data.runs};
  const fmt=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:1}),label=id=>partLabel(items.find(i=>i.id===id));
  const loadStations=rawReceivingStations(data,stations,items);

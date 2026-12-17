@@ -1,3 +1,4 @@
+import {productionReferences} from '../production/referenceCache.mjs';
 import ProductionForceClose from '../production/ProductionForceClose';
 import {localDate} from '../production/live.mjs';
 import {reportActionState,reportNeedsCompletion,machineReviewState,machineReviewPayload,datedStationSummary,summaryPrintReport,machineReviewRows,machineReportGroups} from '../production/machineReports.mjs';
@@ -52,7 +53,7 @@ import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TablePagination} from '../
 
 import {supabase} from '../supabase/client';
 
-import {subscribeUpdates} from '../realtime';
+import {subscribeUpdates,readCatalogVersion} from '../realtime';
 
 import {usePageSection} from '../usePageSection';
 
@@ -124,34 +125,29 @@ export default function Production({access}) {
 
  const fmt=value=>Number(value||0).toLocaleString('en-US',{maximumFractionDigits:3});
 
+ const referenceCache=useRef(null);
+ const needsDaily=['records','summary'].includes(tab);
+ const scope=JSON.stringify([access.userId,access.admin,access.memberships]);
  const refresh=useCallback(async()=>{
-
-  if(!allowed)return;
-
-  const version=++request.current;
-
-  const [reports,items,stations,boms,balances,consumptions,reporters]=await Promise.all([
-
-   allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id')),
-
-   allRows(()=>supabase.from('inventory_items').select('id,producto_id,part_number,part_name,description,category,uom,active,packing_type,productos(nombre,descripcion,tipo_empaque_retornable,tipo_empaque_expendable,cantidad_por_caja_retornable,cantidad_por_caja_expendable)').order('part_number').order('id')),
-
-   allRows(()=>supabase.from('inventory_workstations').select('*').order('code')),
-
-   allRows(()=>supabase.from('inventory_boms').select(recipeSelect).eq('archived',false).order('id')),
-
-   unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')),
-
-   unwrap(supabase.from('production_station_consumptions').select('*')),
-   unwrap(supabase.from('operadores').select('uid,nombre'))
-
+  if(!allowed)return;const n=++request.current;
+  
+  const [reference,reports,balances,consumptions]=await Promise.all([
+   readCatalogVersion(supabase).then(row=>productionReferences(referenceCache,scope,row?.production_reference_version,needsDaily,async()=>{
+    const [items,stations,reporters]=await Promise.all([
+     allRows(()=>supabase.from('inventory_items').select('id,producto_id,part_number,part_name,description,category,uom,active,packing_type,productos(nombre,descripcion,tipo_empaque_retornable,tipo_empaque_expendable,cantidad_por_caja_retornable,cantidad_por_caja_expendable)').order('part_number').order('id')),
+     allRows(()=>supabase.from('inventory_workstations').select('*').order('code')),
+     unwrap(supabase.from('operadores').select('uid,nombre'))
+    ]);
+    return {items:items.map(i=>({...i,part_name:i.productos?.nombre||i.part_name,description:i.productos?.descripcion??i.description})),stations,reporters};
+   },async()=>normalizeRecipes(await allRows(()=>supabase.from('inventory_boms').select(recipeSelect).eq('archived',false).order('id'))))),
+   needsDaily?allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id')):Promise.resolve([]),
+   needsDaily?unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')):Promise.resolve([]),
+   needsDaily?unwrap(supabase.from('production_station_consumptions').select('*')):Promise.resolve([])
   ]);
-
-  if(live.current&&version===request.current){setData({reports,items:items.map(i=>({...i,part_name:i.productos?.nombre||i.part_name,description:i.productos?.descripcion??i.description})),stations,boms:normalizeRecipes(boms),balances,consumptions,reporters});setError('');setLoading(false);}
-
- },[allowed]);
-
- useEffect(()=>{live.current=true;refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;off();};},[refresh]);
+  if(live.current&&n===request.current){setData({...reference,reports,balances,consumptions});setError('');setLoading(false);}
+  
+ },[allowed,needsDaily,scope]);
+ useEffect(()=>{live.current=true;setLoading(true);refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;off();};},[refresh]);
 
  const reporterName=uid=>data.reporters.find(person=>person.uid===uid)?.nombre||'—';
  const itemFor=r=>data.items.find(i=>i.id===r.item_id),stationFor=r=>data.stations.find(s=>s.code===r.station_code);
@@ -350,7 +346,7 @@ export default function Production({access}) {
  <main className="page-container page-container--fluid production-page production-report-surface">
 
   {access.memberships.some(m=>m.active!==false&&m.department==='production'&&m.role==='supervisor')&&<ProductionForceClose supply={supply} stations={data.stations} items={data.items} onClosed={refresh}/>}
-  <SectionPermission department="production" activity={tab}>{tab==='kpi'?<KpiTracker/>:tab==='rework'?<ProductionRework reporterName={access.name} canReview={access.admin||access.memberships.some(m=>m.department==='quality'&&m.role==='supervisor')}/>:['parameters','parameter-settings'].includes(tab)?<ProductionParameters stationSchedule={supply.data} mode={tab} manage={manage} supervisor={supervisor} reporterName={reporterName(access.userId)} items={data.items} stations={data.stations}/>:['materials','shifts'].includes(tab)?<ProductionSupply onCloseShift={r=>{setFinishRun(r);setTab('partial');}} mode={tab} items={data.items} stations={data.stations} manage={manage}/>:['partial','dashboard','targets'].includes(tab)?<ProductionLive finishRun={finishRun} onFinishHandled={()=>setFinishRun(null)} key={tab} reporterName={reporterName(access.userId)} reporters={data.reporters} items={data.items} stations={data.stations} supervisor={supervisor} leader={!supervisor&&access.memberships.some(m=>m.department==='production'&&m.role==='lider'&&m.active!==false)} mode={tab==='targets'&&!supervisor?'partial':tab}/>:<section className="card">
+  <SectionPermission department="production" activity={tab}>{tab==='kpi'?<KpiTracker/>:tab==='rework'?<ProductionRework reporterName={access.name} canReview={access.admin||access.memberships.some(m=>m.department==='quality'&&m.role==='supervisor')}/>:['parameters','parameter-settings'].includes(tab)?<ProductionParameters stationSchedule={supply.data} mode={tab} manage={manage} supervisor={supervisor} reporterName={reporterName(access.userId)} items={data.items} stations={data.stations}/>:['materials','shifts'].includes(tab)?<ProductionSupply supply={supply} onCloseShift={r=>{setFinishRun(r);setTab('partial');}} mode={tab} items={data.items} stations={data.stations} manage={manage}/>:['partial','dashboard','targets'].includes(tab)?<ProductionLive supply={supply} finishRun={finishRun} onFinishHandled={()=>setFinishRun(null)} key={tab} reporterName={reporterName(access.userId)} reporters={data.reporters} items={data.items} stations={data.stations} supervisor={supervisor} leader={!supervisor&&access.memberships.some(m=>m.department==='production'&&m.role==='lider'&&m.active!==false)} mode={tab==='targets'&&!supervisor?'partial':tab}/>:<section className="card">
 
    <div className="catalog-toolbar"><header className="live-page-header"><div><p className="live-eyebrow">{t('global_production')}</p><h2 className="module-title">{uiTitle(t(tab==='summary'?'pr_summary':'pr_records'))}</h2></div></header>
 

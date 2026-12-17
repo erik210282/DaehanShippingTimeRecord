@@ -69,11 +69,11 @@ export function MachineLineCard({group,items,station,t,format,checkpoints,report
  </article>;
 }
 
-export default function ProductionLive({items,stations,supervisor,leader=false,reporterName,reporters=[],mode='partial',finishRun,onFinishHandled}){
+export default function ProductionLive({items,stations,supervisor,leader=false,reporterName,reporters=[],mode='partial',finishRun,onFinishHandled,supply}){
  const {t}=useTranslation(),[snapshot,setSnapshot]=useState({targets:[],runs:[],checkpoints:[]}),[ready,setReady]=useState(false),[error,setError]=useState(''),[edit,setEdit]=useState(null),[quick,setQuick]=useState(null),[lifecycle,setLifecycle]=useState(null),[target,setTarget]=useState(null),[confirmation,setConfirmation]=useState(null),[undo,setUndo]=useState(null),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[day,setDay]=useState(localDate()),[endDay,setEndDay]=useState(localDate()),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[machineType,setMachineType]=useState(''),[exporting,setExporting]=useState(false);
  const live=useRef(true),lock=useRef(false),seq=useRef(0);
  const refresh=useCallback(async()=>{const today=localDate(),range=reportRange(mode==='partial'?today:day,mode==='partial'?today:endDay);if(!range)throw Error('pl_start_invalid');const n=++seq.current;const s=await unwrap(supabase.rpc('production_live_snapshot_range',range));if(live.current&&n===seq.current){setSnapshot(s);setReady(true);}},[day,endDay,mode]);
- useEffect(()=>{live.current=true;setReady(false);refresh().catch(e=>live.current&&setError(t(e.message,{defaultValue:t('pr_load_error')})));const off=subscribeUpdates(supabase,'production-live',['catalog_updates'],()=>refresh().catch(()=>{}));const wake=()=>{if(document.visibilityState==='visible')refresh().catch(()=>{});};document.addEventListener('visibilitychange',wake);return()=>{live.current=false;++seq.current;off();document.removeEventListener('visibilitychange',wake);};},[refresh,t]);
+ useEffect(()=>{live.current=true;setReady(false);refresh().catch(e=>live.current&&setError(t(e.message,{defaultValue:t('pr_load_error')})));const off=subscribeUpdates(supabase,'production-live',['catalog_updates'],()=>refresh().catch(()=>{}));return()=>{live.current=false;++seq.current;off();};},[refresh,t]);
  const format=v=>v==null?'—':Number(v||0).toLocaleString('en-US',{maximumFractionDigits:1});
  const unsortedRuns=activeFirst(snapshot.runs.filter(r=>(!machineType||stations.some(station=>station.code===r.station_code&&station.machine_type===machineType))&&(mode==='partial'||(!filter||r.station_code===filter)&&matchRun(r,items,search,status)))),runs=mode!=='targets'?dashboardStationOrder(unsortedRuns,stations):unsortedRuns,active=runs.filter(r=>!r.closed_at);
  const latestReporter=row=>row.latest?.reporter_name||reporters.find(person=>person.uid===row.latest?.created_by)?.nombre||'—';
@@ -88,7 +88,8 @@ export default function ProductionLive({items,stations,supervisor,leader=false,r
  useEffect(()=>{setSummaryPage(1);setHistoryPage(1);},[mode,day,endDay,machineType]);
  const paging=(slice,query,setQuery,size,setSize,setPage)=><TableFilterPagination slice={slice} query={query} size={size} onQueryChange={v=>{setQuery(v);setPage(1);}} onSizeChange={v=>{setSize(v);setPage(1);}} onPageChange={setPage}/>;
 
- const {data:stationSessions,ready:stationScheduleReady,error:stationScheduleError}=useSupply();
+ const ownSupply=useSupply(!supply);
+ const {data:stationSessions,ready:stationScheduleReady,error:stationScheduleError}=supply||ownSupply;
  const outputIds=code=>workstationProductIds(stations.find(station=>station.code===code),items);
  const open=(r,action='checkpoint',only=false)=>{if(action==='checkpoint'&&((mode==='partial'&&!r&&supervisor)||(leader&&!supervisor))){setQuick({action:'progress',station:r?.station_code||''});return;}setEdit(liveEditor(r,action,snapshot.runs,()=>crypto.randomUUID(),only,r?outputIds(r.station_code):[]));};
  const chooseStation=station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const existing=!current.existing&&sessionForStation([...snapshot.runs,...stationSessions.runs],station_code);if(existing)return liveEditor(existing,'checkpoint',snapshot.runs.some(r=>r.id===existing.id)?snapshot.runs:stationSessions.runs,()=>crypto.randomUUID(),false,outputIds(station_code));const plan = !current.existing && plannedStation(stationSessions, station_code, current.date || localDate());
