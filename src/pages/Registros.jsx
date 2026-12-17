@@ -1,6 +1,7 @@
 import {userCsvTable} from '../businessCsv.mjs';
 import {departmentOperators} from '../shipping/departmentOperators.mjs';
 import CaptureDateTime from '../components/CaptureDateTime';
+import {formatRecordInput,recordTimes} from '../shipping/recordTimes.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
 import {useShippingForceText} from "../shipping/forceFinish";
 import NativeShippingTableHint from "../components/NativeShippingTableHint";
@@ -33,10 +34,6 @@ Modal.setAppElement("#root");
 const nextLocalDay = value => {const d=new Date(value+"T00:00:00");d.setDate(d.getDate()+1);return d.toISOString();};
 const roundMinutes = (value) => Math.round(value * 100) / 100;
 const labelLastFour = (value) => String(value || "").match(/\d{4}$/)?.[0] || "—";
-const elapsedMinutes = (start, end) => {
-  const minutes = (new Date(end).getTime() - new Date(start).getTime()) / 60000;
-  return Number.isFinite(minutes) && minutes >= 0 ? roundMinutes(minutes) : null;
-};
 const formatRecordDate = (date, language) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ["—", "—"];
   return [
@@ -213,13 +210,6 @@ useEffect(() => {
  const abrirModal = (registro) => {
   setLineasRegistro([]);
   if (registro) {
-    const formatFecha = (fecha) => {
-      if (!fecha) return "";
-      const d = new Date(fecha);
-      const pad = (n) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    };
-
     setRegistroActual({
       ...registro,
       originalIdx: registro.idx,
@@ -227,8 +217,8 @@ useEffect(() => {
       productos: Array.isArray(registro.productos)
         ? registro.productos
         : [{ producto: registro.producto, cantidad: registro.cantidad }],
-      horaInicio: formatFecha(registro.horaInicio),
-      horaFin: formatFecha(registro.horaFin),
+      horaInicio: formatRecordInput(registro.hora_inicio),
+      horaFin: formatRecordInput(registro.hora_fin),
       pausa_total: registro.pausa_total ?? 0,
       shipping_edit: {
         etiqueta_inicio: registro.shipping_capture?.etiqueta_inicio || "",
@@ -261,7 +251,7 @@ useEffect(() => {
  const cambiarFechaRegistro = (campo, value) => {
    setRegistroActual((actual) => {
      const nuevo = { ...actual, [campo]: value };
-     const elapsed = elapsedMinutes(nuevo.horaInicio, nuevo.horaFin);
+     const {elapsed} = recordTimes(nuevo);
      if (elapsed !== null) {
        const paused = Math.min(elapsed, Math.max(0, Number(nuevo.pausa_total) || 0));
        nuevo.pausa_total = roundMinutes(paused);
@@ -273,7 +263,7 @@ useEffect(() => {
 
  const cambiarMinutosRegistro = (campo, value) => {
    setRegistroActual((actual) => {
-     const elapsed = elapsedMinutes(actual.horaInicio, actual.horaFin);
+     const {elapsed} = recordTimes(actual);
      const numeric = value === "" ? "" : Math.max(0, Number(value));
      const nuevo = { ...actual, [campo]: numeric };
      if (elapsed !== null && numeric !== "") {
@@ -368,6 +358,7 @@ useEffect(() => {
     return;
   }
 
+  const {start,end,elapsed}=recordTimes(registroActual);
   if (!esNuevo) {
     const duplicado = registros.some(
       (r) =>
@@ -375,8 +366,8 @@ useEffect(() => {
         r.actividad === actividad &&
         JSON.stringify((r.operadores || []).sort()) ===
           JSON.stringify([...operadores].sort()) &&
-        new Date(r.hora_inicio).getTime() === new Date(horaInicio).getTime() &&
-        new Date(r.hora_fin).getTime() === new Date(horaFin).getTime()
+        new Date(r.hora_inicio).getTime() === new Date(start).getTime() &&
+        new Date(r.hora_fin).getTime() === new Date(end).getTime()
     );
 
     if (duplicado) {
@@ -385,11 +376,10 @@ useEffect(() => {
     }
   }
 
-  if (new Date(horaInicio).getTime() > new Date(horaFin).getTime()) {
+  if (!start || !end || elapsed === null) {
     toast.error(t("invalid_time_range"));
     return;
   }
-  const elapsed = elapsedMinutes(horaInicio, horaFin);
   if (elapsed === null || !Number.isFinite(Number(duracion)) ||
       !Number.isFinite(Number(pausa_total)) || Number(duracion) < 0 ||
       Number(pausa_total) < 0 || Number(duracion) > elapsed + 0.01 ||
@@ -405,8 +395,8 @@ useEffect(() => {
     operadores,
     instrucciones_supervisor: registroActual.instrucciones_supervisor ?? "",
     notas: notas || "",
-    hora_inicio: new Date(horaInicio),
-    hora_fin: new Date(horaFin),
+    hora_inicio: start,
+    hora_fin: end,
     duracion: Number(duracion),
     pausa_total: Number(pausa_total),
     ...(!esNuevo && registroActual.comentario_actividad !== null &&
