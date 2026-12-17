@@ -111,8 +111,11 @@ html body .production-quantity-remove>button.production-omit-control:hover:not(:
 html body .production-quantity-remove>button.production-omit-control:focus-visible{outline:2px solid var(--omit-color);outline-offset:2px}
 
 /* Rework direction is separate from the nonnegative quantity. */
-.production-rework-sign{display:flex;align-items:center;gap:7px;min-width:0;width:100%}
-.production-rework-sign input{flex:1 1 0;min-width:0!important;width:0!important;margin:0!important}
+.production-form-grid.production-quantity-equation{grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) max-content minmax(0,1fr) 20px minmax(0,1fr);gap:10px;align-items:end}
+.production-equation-symbol{display:flex;align-items:center;justify-content:center;height:44px;color:#334155;font-size:24px;font-weight:700;line-height:1}
+.production-rework-sign{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;height:44px}
+.production-equation-carryover{grid-column:1/-1;max-width:220px;min-width:0}
+@media(max-width:680px){.production-form-grid.production-quantity-equation{grid-template-columns:minmax(0,1fr);gap:8px}.production-quantity-equation>.catalog-field>span{min-height:0!important}.production-equation-symbol{height:26px}.production-equation-carryover{max-width:none}}
 html body .production-rework-sign>button.production-rework-toggle{--rw-color:#dc2626;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 34px!important;width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;margin:0!important;border:1px solid var(--rw-color)!important;border-radius:8px!important;background:var(--rw-color)!important;color:#fff!important;font-size:20px!important;font-weight:700;line-height:1!important;opacity:.62;box-shadow:none!important;box-sizing:border-box}
 html body .production-rework-sign>button.production-rework-toggle.is-add{--rw-color:#15803d}
 html body .production-rework-sign>button.production-rework-toggle[aria-pressed=true]{opacity:1;outline:2px solid var(--rw-color);outline-offset:2px}
