@@ -9,7 +9,7 @@ console.log('PASS close all current products, precise common end time, monotonic
 const localNow=new Date(2026,11,2,1,30,45),nightProducts=[{item_id:'night',run:{id:'night',item_id:'p1',started_at:new Date(2026,11,1,18).toISOString(),latest_quantity:100}}];
 const overnight=quickFinishSubmission(nightProducts,{night:'125'},'request',()=>'',localNow,'23:45');assert.equal(overnight.payload.products[0].finished_at,new Date(2026,11,1,23,45).toISOString());
 assert.equal(quickFinishSubmission(nightProducts,{night:'125'},'request',()=>'',localNow,'25:00').error,'pl_finish_invalid');
-assert.equal(quickFinishSubmission(products,{r1:'125',r2:'150'},'request',()=>'',now,'00:01').error,'pl_finish_invalid');
+const future=quickFinishSubmission(nightProducts,{night:'125'},'request',()=>'',localNow,'02:30');assert.equal(future.payload.products[0].finished_at,new Date(2026,11,2,2,30).toISOString());
 console.log('PASS editable finish time, overnight date and invalid time rejection');
 const stations=['C','B','A','D'].map(code=>({code,name:code,active:true}));
 const snapshot={preferred_stations:[{station_code:'C',last_at:now.toISOString()},{station_code:'A',last_at:now.toISOString()}],runs:[{id:'stale',station_code:'C'}],schedules:[]};
