@@ -19,7 +19,7 @@ export function downtimeEditor(edit){return {...edit,downtime_events:selectedDow
 export function changeProductDowntime(edit,events){return applySelectedDowntime(edit,events);}
 export function liveSubmission(edit,now=new Date()){
  const recorded_at=['checkpoint','edit_checkpoint'].includes(edit.action)?reportClockValue(edit,now):undefined;
- if(recorded_at===null||recorded_at&&new Date(recorded_at)>now)return {error:'rp_time_invalid'};
+ if(recorded_at===null)return {error:'rp_time_invalid'};
  if(edit.action==='edit_checkpoint')return /^\d{1,12}$/.test(edit.quantity)?{action:edit.action,payload:{...edit,recorded_at}}:{error:'pl_quantity_invalid'};
  const start=edit.action==='edit_run'||!edit.existing?localStart(edit.date,edit.time):undefined;
  if((edit.action==='edit_run'||!edit.existing)&&!start)return {error:'pl_start_invalid'};

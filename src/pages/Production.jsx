@@ -21,7 +21,7 @@ import {partLabel} from '../production/supply.mjs';
 import ProductionRework from '../production/ProductionRework';
 import {SectionPermission,useRoleAccess} from '../RoleAccess';
 import ProductionParameters from '../production/ProductionParameters';
-import {groupedReportRows,groupQuantity,dailyProducts,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
+import {groupedReportRows,groupQuantity,dailyProducts,dailyProductOptions,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
 
 import ProductionSupply,{ProductionSupplyAlerts} from '../production/ProductionSupply';
 import {useSupply} from '../production/useSupply';
@@ -75,13 +75,14 @@ import './Catalogos.css';
 
 registerReportTools(i18n);registerSupply(i18n);registerProduction(i18n);registerCaptureHints(i18n);registerMulti(i18n);
 
-const signedRework=r=>(r.rework_completed===true?1:-1)*Number(r.rework_quantity||0);
+const signedRework=r=>(r.rework_completed===true?1:r.rework_completed===false?-1:0)*Number(r.rework_quantity||0);
+const displayRework=r=>r.rework_completed==null?Number(r.rework_quantity||0):signedRework(r);
 const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return data;};
 
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 
 registerReportClock(i18n);
-const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'production',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:true,catalog_packing:false});
+const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'production',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:null,catalog_packing:false});
 
 const productionModalStyle={
 
@@ -300,7 +301,7 @@ export default function Production({access}) {
 
    [t('pr_machine_minutes')]:r.machine_minutes,[t('pr_total_downtime')]:reportMetrics(r).totalDowntime,[t('pr_downtime_section')]:reportDowntimes(r).map(d=>codeLabel(d,t)+': '+d.minutes+' '+(d.note||'')).join(' / '),[t('pr_people')]:r.people,
 
-   [t('pr_machine_quantity')]:r.machine_quantity,[t('pr_good')]:r.good_quantity,[t('pr_scrap')]:r.scrap_quantity,[t('pr_rework')]:signedRework(r),
+   [t('pr_machine_quantity')]:r.machine_quantity,[t('pr_good')]:r.good_quantity,[t('pr_scrap')]:r.scrap_quantity,[t('pr_rework')]:displayRework(r),
 
    [t('pr_packing_type')]:packingName(r),[t('pr_boxes')]:r.full_boxes,[t('pr_pallets')]:r.pallets,[t('pr_packed')]:r.packed_quantity,
 
@@ -392,7 +393,7 @@ export default function Production({access}) {
      const cutoffs=[...new Set(group.reports.map(r=>String(r.end_time||'').slice(0,5)+(r.ends_next_day?' (+1)':'')))];
      return group.reports.map((r,index)=><tr key={r.id}>
       {index===0&&<><td rowSpan={count}>{anchor.production_date}<small style={{display:'block'}}>{t('rp_time')}: {cutoffs.join(' / ')}</small></td><td className="production-machine-cell" rowSpan={count}>{stationLabel(anchor,data.stations)}</td></>}
-      <td>{itemFor(r)?.part_number}</td><td>{itemFor(r)?.part_name}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(k=><td key={k}>{fmt(k==='rework_quantity'?signedRework(r):r[k])}</td>)}<td>{packingName(r)||'—'}</td><td>{fmt(r.machine_minutes)}</td><td>{fmt(reportMetrics(r).totalDowntime)}</td><td>{r.people}</td><td>{fmt(r.elapsed_minutes/60)}</td><td>{fmt(reportMetrics(r).laborHours)}</td><td>{r.turns??'—'}</td><td><span className={'production-status production-status-'+r.status}>{t('pr_'+r.status)}</span></td>
+      <td>{itemFor(r)?.part_number}</td><td>{itemFor(r)?.part_name}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(k=><td key={k}>{fmt(k==='rework_quantity'?displayRework(r):r[k])}</td>)}<td>{packingName(r)||'—'}</td><td>{fmt(r.machine_minutes)}</td><td>{fmt(reportMetrics(r).totalDowntime)}</td><td>{r.people}</td><td>{fmt(r.elapsed_minutes/60)}</td><td>{fmt(reportMetrics(r).laborHours)}</td><td>{r.turns??'—'}</td><td><span className={'production-status production-status-'+r.status}>{t('pr_'+r.status)}</span></td>
       {index===0&&<td className="production-actions-cell" rowSpan={count}><div className="production-row-actions">
        {incomplete?<BtnPrimary intent="danger" disabled={busy} onClick={()=>completeReport(incomplete)}>{t('ps_complete_daily')}</BtnPrimary>:<><BtnSecondary intent={actionState.intent} disabled={busy} onClick={()=>{setError('');setConfirming(false);setReview(anchor);}}>{t(actionState.detailKey)}</BtnSecondary>
        {manage&&<BtnEditDark intent="neutral" disabled={busy} onClick={()=>setPrintReport(anchor)}>{t('dt_print')}</BtnEditDark>}</>}
@@ -416,9 +417,9 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:current.products?.map(row=>({...row,carryover_quantity:null}))};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items,['FG','SEMI'],dailyProducts(current).map(p=>p.item_id)),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:undefined,item_id:'',live_run_id:null,shift_session_id:'',machine_session_id:undefined};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
-   <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>(edit.shift_session_id||edit.live_run_id?supply.data.runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')).map(r=>r.item_id):workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
+   <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>dailyProductOptions(edit,supply.data.runs,workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 
  
 
@@ -446,7 +447,7 @@ export default function Production({access}) {
 
   <section className="production-section"><p className="inv-muted">{t('pm_shared_hint')}</p><div className="production-product-tabs">{groupedReportRows(dailyProducts(edit),data.items,['machine_quantity','scrap_quantity','rework_quantity','rework_completed','carryover_quantity']).map(r=><BtnEditDark preserveLabel intent={r.groupIds.includes(edit.item_id)?"confirm":"neutral"} key={r.item_id} type="button" aria-pressed={r.groupIds.includes(edit.item_id)} style={r.groupIds.includes(edit.item_id)?{background:'#28a745',color:'#fff'}:undefined} onClick={()=>setEdit(switchProduct(edit,r.item_id))}>{r.groupLabel||partLabel(itemFor(r))}</BtnEditDark>)}</div><h3>{groupedReportRows(dailyProducts(edit),data.items,['machine_quantity','scrap_quantity','rework_quantity','rework_completed','carryover_quantity']).find(r=>r.groupIds.includes(edit.item_id))?.groupLabel||partLabel(itemFor(edit))} · {uiTitle(t('pr_quantities'))}</h3><p className="inv-muted">{t('pr_quantity_hint')}</p><div className="production-form-grid production-quantity-equation">
 
-   {numeric('machine_quantity','pr_machine_quantity')}<span className="production-equation-symbol" aria-hidden="true">−</span>{numeric('scrap_quantity','pr_scrap')}<div className="production-rework-sign">{[true,false].map(add=><button key={String(add)} type="button" className={'production-rework-toggle '+(add?'is-add':'is-remove')} aria-label={t(add?'pr_rework_add':'pr_rework_remove')} title={t(add?'pr_rework_add':'pr_rework_remove')} aria-pressed={(edit.rework_completed===true)===add} onClick={()=>setEdit(current=>groupQuantity(current,{rework_completed:add},data.items))}>{add?'+':'−'}</button>)}</div><CatalogInput label={uiTitle(t('pr_rework'))} required type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={edit.rework_quantity??''} onChange={e=>setEdit(groupQuantity(edit,{rework_quantity:e.target.value},data.items))}/><span className="production-equation-symbol" aria-hidden="true">=</span><CatalogInput label={uiTitle(t('pr_good'))} readOnly value={fmt(metrics.good)}/>{captured.carryover_quantity!=null&&<div className="production-equation-carryover"><CatalogInput label={uiTitle(t('dx_carryover'))} type="number" min="0" max="2147483647" step="1" value={captured.carryover_quantity} onChange={ev=>setEdit({...edit,carryover_quantity:ev.target.value})}/></div>}
+   {numeric('machine_quantity','pr_machine_quantity')}<span className="production-equation-symbol" aria-hidden="true">−</span>{numeric('scrap_quantity','pr_scrap')}<div className="production-rework-sign">{[true,false].map(add=><button key={String(add)} type="button" className={'production-rework-toggle '+(add?'is-add':'is-remove')} aria-label={t(add?'pr_rework_add':'pr_rework_remove')} title={t(add?'pr_rework_add':'pr_rework_remove')} aria-pressed={edit.rework_completed===add} onClick={()=>setEdit(current=>groupQuantity(current,{rework_completed:current.rework_completed===add?null:add},data.items))}>{add?'+':'−'}</button>)}</div><CatalogInput label={uiTitle(t('pr_rework'))} required type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={edit.rework_quantity??''} onChange={e=>setEdit(groupQuantity(edit,{rework_quantity:e.target.value},data.items))}/><span className="production-equation-symbol" aria-hidden="true">=</span><CatalogInput label={uiTitle(t('pr_good'))} readOnly value={fmt(metrics.good)}/>{captured.carryover_quantity!=null&&<div className="production-equation-carryover"><CatalogInput label={uiTitle(t('dx_carryover'))} type="number" min="0" max="2147483647" step="1" value={captured.carryover_quantity} onChange={ev=>setEdit({...edit,carryover_quantity:ev.target.value})}/></div>}
 
   </div></section>
 
@@ -495,7 +496,7 @@ export default function Production({access}) {
 
   {reviewState.rows.map(product=><section className="production-section" key={product.id}>{(()=>{const review=product;return <>  <p><strong>{review.station_code} · {stationFor(review)?.name}</strong></p><p>{itemFor(review)?.part_number} · {itemFor(review)?.part_name}</p>
 
-  <div className="production-metrics">{[['pr_machine_quantity',review.machine_quantity],['pr_good',review.good_quantity],['pr_scrap',review.scrap_quantity],['pr_rework',signedRework(review)],['pr_boxes',review.full_boxes],['pr_packed',review.packed_quantity],...(review.carryover_quantity==null?[]:[['dx_carryover_used',Math.min(review.carryover_quantity,review.packed_quantity)]]),['pr_total_hours',review.elapsed_minutes/60],['pr_machine_minutes',review.machine_minutes],['pr_total_downtime',reportMetrics(review).totalDowntime],['pr_people',review.people],['pr_labor_hours',reportMetrics(review).laborHours]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{fmt(value)}</strong></div>)}</div>
+  <div className="production-metrics">{[['pr_machine_quantity',review.machine_quantity],['pr_good',review.good_quantity],['pr_scrap',review.scrap_quantity],['pr_rework',displayRework(review)],['pr_boxes',review.full_boxes],['pr_packed',review.packed_quantity],...(review.carryover_quantity==null?[]:[['dx_carryover_used',Math.min(review.carryover_quantity,review.packed_quantity)]]),['pr_total_hours',review.elapsed_minutes/60],['pr_machine_minutes',review.machine_minutes],['pr_total_downtime',reportMetrics(review).totalDowntime],['pr_people',review.people],['pr_labor_hours',reportMetrics(review).laborHours]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{fmt(value)}</strong></div>)}</div>
 
   <p>{t('pr_reporter')}: {reporterName(review.created_by)}</p><p>{t('pr_start')}: {review.start_time} · {t('pr_end')}: {review.end_time}{review.ends_next_day?' (+1)':''}</p>
 

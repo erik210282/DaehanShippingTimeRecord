@@ -44,15 +44,15 @@ export function prepareReport(r,bom,profile) {
 export function reportMetrics(r,profile) {
  const clock=s=>{const [h,m]=String(s||'').split(':').map(Number);return h*60+m;};
  const elapsed=clock(r.end_time)-clock(r.start_time)+(clock(r.end_time)<clock(r.start_time)?1440:0);
- const good=Number(r.machine_quantity||0)-Number(r.scrap_quantity||0)+(r.rework_completed===true?1:-1)*Number(r.rework_quantity||0);
+ const good=Number(r.machine_quantity||0)-Number(r.scrap_quantity||0)+(r.rework_completed===true?1:r.rework_completed===false?-1:0)*Number(r.rework_quantity||0);
  const packed=r.packing_breakdown?.length?packingTotals(r).pieces:Number(r.full_boxes||0)*Number(profile?.pieces_per_box??r.pieces_per_box??0);
  const carryover=Number(r.carryover_quantity||0),carryoverUsed=Math.min(carryover,packed);
  const automatic=Array.isArray(r.downtime_events);
  const totalDowntime=automatic?r.downtime_events.reduce((sum,d)=>sum+Number(d.minutes),0):Number(r.downtime_minutes||0)+Number(r.break_minutes||0);
  const breaks=automatic?r.downtime_events.filter(d=>['break','lunch'].includes(d.type)).reduce((sum,d)=>sum+Number(d.minutes),0):Number(r.break_minutes||0);
  const inactive=automatic?r.downtime_events.filter(d=>d.type==='inactive').reduce((sum,d)=>sum+Number(d.minutes),0):0;
- const extra=extraWork(r),worked=elapsed-breaks-inactive+extra.minutes,machine=automatic?elapsed-totalDowntime+extra.minutes:Number(r.machine_minutes||0);
- return {elapsed:elapsed-inactive,wallElapsed:elapsed,inactive,good,packed,carryoverUsed,wip:Math.max(0,good+carryover-packed),worked,machine,totalDowntime:totalDowntime-inactive-extra.minutes,breaks:breaks-extra.minutes,extraMinutes:extra.minutes,laborHours:(worked-extra.minutes)*Number(r.people||0)/60+extra.labor,idle:automatic?0:worked-(totalDowntime-breaks)-machine};
+ const extra=extraWork(r),worked=elapsed-breaks-inactive,machine=automatic?elapsed-totalDowntime:Number(r.machine_minutes||0);
+ return {elapsed:elapsed-inactive,wallElapsed:elapsed,inactive,good,packed,carryoverUsed,wip:Math.max(0,good+carryover-packed),worked,machine,totalDowntime:totalDowntime-inactive,breaks,extraMinutes:extra.minutes,laborHours:worked*Number(r.people||0)/60+extra.labor,idle:automatic?0:worked-(totalDowntime-breaks)-machine};
 }
 export function validateReport(r,{station,bom,profile,forSubmit=true}={}) {
  if(Array.isArray(r.downtime_events)){
@@ -77,8 +77,8 @@ export function validateReport(r,{station,bom,profile,forSubmit=true}={}) {
  if(Number(r.full_boxes)>0&&!profile&&!r.packing_breakdown?.length)return 'pr_pack_missing';
  if(Number(r.full_boxes)===0&&Number(r.pallets)!==0)return 'pr_quantity_invalid';
  if(Number(r.full_boxes)>0&&bom?.inventory_bom_packaging_lines?.some(l=>l.packaging_type===r.packaging_type&&l.basis==='pallet')&&Number(r.pallets)<=0)return 'pr_pallets_required';
- if(forSubmit&&r.report_mode==='packing'&&(isRepack(bom,r.item_id)||Number(r.scrap_quantity)!==0||Number(r.rework_quantity)!==0||m.good!==m.packed||m.packed<=0))return 'pr_packing_only_invalid';
- if(forSubmit&&isRepack(bom,r.item_id)&&(m.good!==m.packed||Number(r.rework_quantity)!==0))return 'pr_repack_boxes';
+ if(forSubmit&&r.report_mode==='packing'&&(isRepack(bom,r.item_id)||Number(r.scrap_quantity)!==0||(r.rework_completed!=null&&Number(r.rework_quantity)!==0)||m.good!==m.packed||m.packed<=0))return 'pr_packing_only_invalid';
+ if(forSubmit&&isRepack(bom,r.item_id)&&(m.good!==m.packed||(r.rework_completed!=null&&Number(r.rework_quantity)!==0)))return 'pr_repack_boxes';
  return null;
 }
 export function consumptionPreview(r,bom,items,profile) {

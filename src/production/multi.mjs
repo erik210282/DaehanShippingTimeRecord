@@ -7,9 +7,20 @@ export function dailyProducts(edit){
  const rows=Array.isArray(edit.products)?edit.products:edit.item_id?[pick(edit)]:[];
  return rows.map(row=>({...edit,...row,...(row.item_id===edit.item_id?pick(edit):{}),products:undefined}));
 }
+export function dailySessionRuns(edit,runs=[]){
+ const anchor=runs.find(r=>r.id===edit.live_run_id);
+ const key=anchor?.session_id||anchor?.id||edit.machine_session_id||String(edit.shift_session_id||'').replace(/^closed:/,'');
+ const closed=anchor?!!anchor.closed_at:String(edit.shift_session_id||'').startsWith('closed:');
+ return key?runs.filter(r=>!r.deleted_at&&r.station_code===edit.station_code&&(r.session_id||r.id)===key&&!!r.closed_at===closed):[];
+}
+export function dailyProductOptions(edit,runs=[],configured=[]){
+ if(!edit.station_code)return [];
+ const selected=dailyProducts(edit).map(r=>r.item_id);
+ return [...new Set([...selected,...(edit.shift_session_id||edit.live_run_id?dailySessionRuns(edit,runs).map(r=>r.item_id):configured)])];
+}
 export function selectProducts(edit,ids,newId,runs=[],reports=[]){
  const saved=dailyProducts(edit),linked=!!(edit.shift_session_id||edit.live_run_id);
- const sessionRuns=linked?runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')):[];
+ const sessionRuns=linked?dailySessionRuns(edit,runs):[];
  const products=[...new Set(ids)].flatMap(item_id=>{
   const existing=saved.find(r=>r.item_id===item_id);
   if(existing)return [pick(existing)];
@@ -17,7 +28,7 @@ export function selectProducts(edit,ids,newId,runs=[],reports=[]){
   if(linked&&!run)return [];
   const draft=run&&reports.find(r=>r.live_run_id===run.id&&r.status==='draft');
   if(draft)return [pick({...edit,...draft})];
-  return [pick({...edit,id:!saved.length&&!linked?edit.id:newId(),item_id,live_run_id:run?.id||null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',carryover_quantity:null,scrap_quantity:'0',rework_quantity:'0',rework_completed:true,packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:'',packing_breakdown:[],downtime_events:run?(run.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)})):edit.downtime_events})];
+  return [pick({...edit,id:!saved.length&&!linked?edit.id:newId(),item_id,live_run_id:run?.id||null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',carryover_quantity:null,scrap_quantity:'0',rework_quantity:'0',rework_completed:null,packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:'',packing_breakdown:[],downtime_events:run?(run.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)})):edit.downtime_events})];
  });
  if(linked&&!products.length)return edit;
  const current=products.find(r=>r.item_id===edit.item_id)||products[0];
@@ -42,7 +53,7 @@ export function changeDailyShared(edit,patch){
  }
  const common=['production_date','start_calendar_date','start_time','end_time','ends_next_day','people','staff_names','turns','report_mode','break_work'];const shared=Object.fromEntries(Object.entries(patch).filter(([key])=>common.includes(key)));return {...edit,...patch,products:edit.products?.map(row=>({...row,...shared}))};}
 export function dailyMissing(edit,reports,runs,configured=[]){const selected=new Set(dailyProducts(edit).map(r=>r.item_id)),key=edit.machine_session_id||dailyMachineKey(edit,runs);const siblings=runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===key);const ids=[...new Set([...configured,...siblings.map(r=>r.item_id)])];return ids.filter(id=>!selected.has(id)&&!reports.some(r=>r.station_code===edit.station_code&&r.production_date===edit.production_date&&r.item_id===id&&r.status!=='draft'&&dailyMachineKey(r,runs)===key)).map(item_id=>({item_id,run:siblings.find(r=>r.item_id===item_id),selected:true}));}
-export function addDailyMissing(edit,choices,reports,newId){let next=edit;for(const choice of choices.filter(p=>p.selected)){const run=choice.run,saved=reports.find(r=>r.live_run_id===run?.id&&run?.id&&r.status==='draft');const row=saved?pick(saved):pick({...edit,id:newId(),live_run_id:run?.id||null,item_id:choice.item_id,carryover_quantity:null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',scrap_quantity:'0',rework_quantity:'0',rework_completed:true,full_boxes:'',packaging_type:'',packing_breakdown:[],pallets:'0',downtime_events:run?.downtime_events?.map(e=>({...e,start_time:new Date(e.start_at).toTimeString().slice(0,5),end_time:new Date(e.end_at).toTimeString().slice(0,5),minutes:(new Date(e.end_at)-new Date(e.start_at))/60000}))||[]});next={...next,products:[...dailyProducts(next).map(pick),row]};}return next;}
+export function addDailyMissing(edit,choices,reports,newId){let next=edit;for(const choice of choices.filter(p=>p.selected)){const run=choice.run,saved=reports.find(r=>r.live_run_id===run?.id&&run?.id&&r.status==='draft');const row=saved?pick(saved):pick({...edit,id:newId(),live_run_id:run?.id||null,item_id:choice.item_id,carryover_quantity:null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',scrap_quantity:'0',rework_quantity:'0',rework_completed:null,full_boxes:'',packaging_type:'',packing_breakdown:[],pallets:'0',downtime_events:run?.downtime_events?.map(e=>({...e,start_time:new Date(e.start_at).toTimeString().slice(0,5),end_time:new Date(e.end_at).toTimeString().slice(0,5),minutes:(new Date(e.end_at)-new Date(e.start_at))/60000}))||[]});next={...next,products:[...dailyProducts(next).map(pick),row]};}return next;}
 export function sharedTimeRows(rows){
  const seen=new Set();
  return rows.filter(r=>{const key=(r.machine_session_id||r.capture_group_id||r.id)+'|'+dailySignature(r);if(seen.has(key))return false;seen.add(key);return true;});

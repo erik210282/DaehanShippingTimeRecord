@@ -13,9 +13,9 @@ const words={
   "추가 작업 시간"
  ],
  "dx_extra_hint": [
-  "Registra los minutos que la máquina trabajó durante Break o Lunch y cuántas personas participaron. No se suman dos veces al turno.",
-  "Record minutes the machine ran during Break or Lunch and the number of people involved. Shift time is not counted twice.",
-  "휴식 또는 점심시간 중 기계 가동 시간과 참여 인원을 입력하세요. 근무 시간이 중복 계산되지 않습니다."
+  "Registra los minutos extra por persona antes, durante o después del turno. Solo se suman a las horas de personal, sin modificar los paros de máquina.",
+  "Record extra minutes per person before, during or after the shift. They add to labor hours only, without changing machine downtime.",
+  "근무 전, 중, 후의 추가 근무 시간과 인원을 입력하세요. 인력 시간에만 추가되며 기계 정지 시간은 변경되지 않습니다."
  ],
  "dx_minutes": [
   "Minutos",
@@ -28,9 +28,9 @@ const words={
   "인원"
  ],
  "dx_extra_invalid": [
-  "Revisa los minutos y las personas del tiempo extra. Los minutos no pueden superar los descansos del turno.",
-  "Check extra minutes and people. Minutes cannot exceed the shift breaks.",
-  "추가 시간과 인원을 확인하세요. 추가 시간은 근무 중 휴식 시간을 초과할 수 없습니다."
+  "Revisa los minutos y las personas del tiempo extra.",
+  "Check extra minutes and people.",
+  "추가 시간과 인원을 확인하세요."
  ],
  "dx_more_packing": [
   "Otro Tipo De Empaque",
