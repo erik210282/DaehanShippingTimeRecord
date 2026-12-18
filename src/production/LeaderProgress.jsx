@@ -21,20 +21,23 @@ export default function LeaderProgress({stations,schedule,onSaved,onClose,initia
  const [turns,setTurns]=useState(''),[omitted,setOmitted]=useState([]);
  const tt=turntableCode(stations.find(s=>s.code===station)||station);
  const [finishTime,setFinishTime]=useState(()=>new Date().toTimeString().slice(0,5));
+ const [reportTime,setReportTime]=useState(()=>new Date().toTimeString().slice(0,5));
+ const reportTimeValid=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(reportTime);
  const loaded=useQuickProducts(finishing?'':station,version),context=finishing?{products:closingProducts(runs,items,station),loading:false,error:''}:loaded,lock=useRef(false),pending=useRef(null);
  const selectedProducts=context.products.filter(p=>!omitted.includes(p.item_id));
  useEffect(()=>{setStation(initialStation);setOmitted([]);},[initialStation]);
  function toggle(ids,remove){setOmitted(old=>remove?[...new Set([...old,...ids])]:old.filter(id=>!ids.includes(id)));setRequest(newId());setError('');}
- function reset(){setStation('');setTurns('');setOmitted([]);setQuantities({});setError('');setStatus('');setRequest(newId());}
- async function save(e){e.preventDefault();if(lock.current||context.loading||!selectedProducts.length)return;lock.current=true;setBusy(true);setError('');setStatus('');try{
-  let response;if(finishing){if(pending.current?.key!==request){const result=quickFinishSubmission(selectedProducts,quantities,request,newId,new Date(),finishTime);if(result.error)throw Error(result.error);pending.current={key:request,...result};}response=await productionRpc('production_live_action',{p_action:pending.current.action,p_data:pending.current.payload});}else response=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),...(!finishing&&tt?{turns}:{}),products:selectedProducts.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});const {error}=response;
+ function reset(){setReportTime(new Date().toTimeString().slice(0,5));setStation('');setTurns('');setOmitted([]);setQuantities({});setError('');setStatus('');setRequest(newId());}
+ async function save(e){e.preventDefault();if(lock.current||context.loading||!selectedProducts.length||(!finishing&&!reportTimeValid))return;lock.current=true;setBusy(true);setError('');setStatus('');try{
+  let response;if(finishing){if(pending.current?.key!==request){const result=quickFinishSubmission(selectedProducts,quantities,request,newId,new Date(),finishTime);if(result.error)throw Error(result.error);pending.current={key:request,...result};}response=await productionRpc('production_live_action',{p_action:pending.current.action,p_data:pending.current.payload});}else response=await productionRpc('production_quick_save',{p_data:{id:request,action:'progress',station_code:station,timezone:zone(),report_time:reportTime,...(!finishing&&tt?{turns}:{}),products:selectedProducts.map(p=>({item_id:p.item_id,quantity:quantities[p.item_id]??''}))}});const {error}=response;
   if(error)throw error;
-  setStatus(t('qp_saved'));setTurns('');setOmitted([]);setQuantities({});setVersion(v=>v+1);setRequest(newId());onSaved?.();onClose?.();
+  setStatus(t('qp_saved'));setReportTime(new Date().toTimeString().slice(0,5));setTurns('');setOmitted([]);setQuantities({});setVersion(v=>v+1);setRequest(newId());onSaved?.();onClose?.();
  }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
  return <section className="production-report-surface" style={{padding:24}}><h2>{t(finishing?'qp_close_line':'qp_title')}</h2>
   <form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
-   <div style={finishing?{display:'grid',gridTemplateColumns:'minmax(0,1fr) 104px',gap:12,alignItems:'start'}:undefined}>
+   <div style={{display:'grid',gridTemplateColumns:finishing?'minmax(0,1fr) 104px':'minmax(0,1fr) minmax(120px,160px)',gap:12,alignItems:'start'}}>
    <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>{setStation(value);setTurns('');setOmitted([]);setQuantities({});setRequest(newId());setError('');setStatus('');}} options={finishing?closingStationOptions(stations,schedule,runs,station,t('ps_unscheduled_stations')):workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+   {!finishing&&<CatalogInput required label={t('qp_report_time')} value={reportTime} inputMode="numeric" maxLength={5} pattern="([01][0-9]|2[0-3]):[0-5][0-9]" onChange={e=>{setReportTime(formatTimeInput(e.target.value));setRequest(newId());setError('');setStatus('');}}/>}
    {finishing&&<CatalogInput required label={t('pl_finish_time')} value={finishTime} inputMode="numeric" maxLength={5} pattern="([01][0-9]|2[0-3]):[0-5][0-9]" onChange={e=>{setFinishTime(formatTimeInput(e.target.value));setRequest(newId());setError('');}}/>}
    </div>
    {context.loading&&<p role="status">{t('loading')}</p>}
@@ -42,7 +45,7 @@ export default function LeaderProgress({stations,schedule,onSaved,onClose,initia
    {!!station&&!context.loading&&!context.error&&!context.products.length&&<p>{t(finishing?'qp_no_open_line':'qp_no_products')}</p>}
    <div className="live-form-grid">{groupedReportRows(context.products).map(p=><div key={p.item_id} className={"production-quantity-remove"+(p.groupIds.every(id=>omitted.includes(id))?" is-omitted":"")}><div style={{flex:1,minWidth:0}}>{p.groupIds.every(id=>omitted.includes(id))?<span style={{color:"#64748b"}}>{p.groupLabel||p.part_number+" · "+p.name}</span>:<CatalogInput required preserveLabel type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={p.groupLabel||p.part_number+' · '+p.name} value={quantities[p.item_id]??''} onChange={e=>{setQuantities(q=>({...q,...Object.fromEntries(p.groupIds.map(id=>[id,e.target.value.replace(/\D/g,'').slice(0,12)]))}));setRequest(newId());setStatus('');}}/>}</div><button type="button" disabled={busy} aria-label={t(p.groupIds.every(id=>omitted.includes(id))?"qp_restore_part":"qp_omit_part")} title={t(p.groupIds.every(id=>omitted.includes(id))?"qp_restore_part":"qp_omit_part")} onClick={()=>toggle(p.groupIds,!p.groupIds.every(id=>omitted.includes(id)))} className={"production-omit-control"+(p.groupIds.every(id=>omitted.includes(id))?" is-restore":"")}>{p.groupIds.every(id=>omitted.includes(id))?"+":"×"}</button></div>)}
    {!finishing&&tt&&<CatalogInput required type="text" inputMode="numeric" pattern="[0-9]{1,12}" label={t('pr_turns')+' · '+tt} value={turns} onChange={e=>{setTurns(e.target.value.replace(/\D/g,'').slice(0,12));setRequest(newId());}}/>}</div>
-  </fieldset><div className="report-actions"><BtnPrimary type="submit" intent={finishing?'danger':'confirm'} disabled={busy||context.loading||!selectedProducts.length||!!context.error}>{t(finishing?'pl_close_run':'save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={onClose||reset}>{t('cancel')}</BtnSecondary></div></form>
+  </fieldset><div className="report-actions"><BtnPrimary type="submit" intent={finishing?'danger':'confirm'} disabled={busy||context.loading||!selectedProducts.length||!!context.error||(!finishing&&!reportTimeValid)}>{t(finishing?'pl_close_run':'save')}</BtnPrimary><BtnSecondary type="button" intent="danger" disabled={busy} onClick={onClose||reset}>{t('cancel')}</BtnSecondary></div></form>
   {status&&<p role="status">{status}</p>}
  </section>;
 }
