@@ -49,21 +49,21 @@ export default function LeaderProgress({stations,schedule,onSaved,onClose,initia
   {status&&<p role="status">{status}</p>}
  </section>;
 }
-export function QuickDowntime({stations,schedule,initialStation='',onClose,onSaved}){
+export function QuickDowntime({stations,schedule,initialStation='',editRow=null,editPayload=null,onClose,onSaved}){
  const {t}=useTranslation(),{codes,error:codeError}=useDowntimeCodes();
- const [station,setStation]=useState(initialStation),[ids,setIds]=useState([]),[code,setCode]=useState(''),[minutes,setMinutes]=useState('15'),[time,setTime]=useState(()=>new Date(Date.now()-900000).toTimeString().slice(0,5)),[notes,setNotes]=useState(''),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const context=useQuickProducts(station),lock=useRef(false);useEffect(()=>{setIds(context.products.map(p=>p.item_id));},[context.products]);
+ const [station,setStation]=useState(editRow?.station_code||initialStation),[ids,setIds]=useState(editRow?.item_ids||[]),[code,setCode]=useState(editRow?.code_id||''),[minutes,setMinutes]=useState(editRow?String((+new Date(editRow.end_at)-+new Date(editRow.start_at))/60000):'15'),[time,setTime]=useState(()=>new Date(editRow?.start_at||Date.now()-900000).toTimeString().slice(0,5)),[notes,setNotes]=useState(editRow?.notes||''),[request,setRequest]=useState(newId),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const context=useQuickProducts(station),lock=useRef(false);useEffect(()=>{if(!editRow)setIds(context.products.map(p=>p.item_id));},[context.products]);
  function change(set,value){set(value);setRequest(newId());}
  async function save(e){e.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
-  const {error}=await productionRpc('production_quick_save',{p_data:{id:request,action:'downtime',station_code:station,item_ids:ids,code_id:code,start_time:time,minutes,notes,timezone:zone()}});if(error)throw error;onSaved();onClose();
+  const start=new Date(editRow?.start_at||Date.now());const [h,m]=time.split(':').map(Number);start.setHours(h,m,0,0);const end=new Date(+start+Number(minutes)*60000);if(editRow&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(+end)||Number(minutes)<=0))throw Error('pr_downtime_invalid');const {error}=editRow?await productionRpc('production_live_action',{p_action:'downtime_edit',p_data:{...editPayload,code_id:code,start_at:start.toISOString(),end_at:end.toISOString(),notes}}):await productionRpc('production_quick_save',{p_data:{id:request,action:'downtime',station_code:station,item_ids:ids,code_id:code,start_time:time,minutes,notes,timezone:zone()}});if(error)throw error;onSaved();onClose();
  }catch(e){setError(t(e.message,{defaultValue:t('pr_save_error')}));}finally{lock.current=false;setBusy(false);}}
- return <Modal isOpen contentLabel={t('qp_downtime')} onRequestClose={()=>!busy&&onClose()} style={{overlay:{zIndex:11000,background:'#0f172a99'},content:{inset:'5vh max(12px, calc((100vw - 760px) / 2))',overflow:'auto'}}}><h2>{t('qp_downtime')}</h2><form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
-  <Select disabled={busy} label={t('pr_station')} value={station} onChange={value=>change(setStation,value)} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
-  <Select disabled={busy} multi label={t('qp_parts')} value={ids} onChange={value=>change(setIds,value)} options={context.products.map(p=>({value:p.item_id,label:p.part_number+' · '+p.name}))}/>
+ return <Modal isOpen contentLabel={t('qp_downtime')} onRequestClose={()=>!busy&&onClose()} style={{overlay:{zIndex:11000,background:'#0f172a99'},content:{inset:'5vh max(12px, calc((100vw - 760px) / 2))',overflow:'auto'}}}><h2>{editRow?t('edit')+' · '+t('qp_downtime'):t('qp_downtime')}</h2><form onSubmit={save}><fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
+  <Select disabled={busy||!!editRow} label={t('pr_station')} value={station} onChange={value=>change(setStation,value)} options={workstationOptions(stations,schedule,'',station,t('ps_unscheduled_stations'))}/>
+  <Select disabled={busy||!!editRow} multi label={t('qp_parts')} value={ids} onChange={value=>change(setIds,value)} options={context.products.map(p=>({value:p.item_id,label:p.part_number+' · '+p.name}))}/>
   <Select disabled={busy} label={t('qp_code')} value={code} onChange={value=>change(setCode,value)} options={codes.filter(c=>c.active&&!c.fixed_type).map(c=>({value:c.id,label:c.code+' · '+c.name}))}/>
   <div className="live-form-grid"><ProductionClockInput label={t('qp_start')} value={time} onChange={value=>change(setTime,value)}/><CatalogInput required type="number" min="0.01" max="1440" step="any" label={t('qp_minutes')} value={minutes} onChange={e=>change(setMinutes,e.target.value)}/></div>
   <CatalogInput label={t('qp_notes')} maxLength={2000} value={notes} onChange={e=>change(setNotes,e.target.value)}/>
- </fieldset>{(error||context.error||codeError)&&<p role="alert">{error||t(context.error||codeError,{defaultValue:t('pr_load_error')})}</p>}<div className="report-actions"><BtnPrimary intent="confirm" type="submit" disabled={busy||context.loading||!ids.length||!code||!!context.error||!!codeError}>{t('save')}</BtnPrimary><BtnSecondary intent="danger" type="button" disabled={busy} onClick={onClose}>{t('cancel')}</BtnSecondary></div></form></Modal>;
+ </fieldset>{(error||context.error||codeError)&&<p role="alert">{error||t(context.error||codeError,{defaultValue:t('pr_load_error')})}</p>}<div className="report-actions"><BtnPrimary intent="confirm" type="submit" disabled={busy||(!editRow&&(context.loading||!!context.error))||!ids.length||!code||!!codeError}>{t('save')}</BtnPrimary><BtnSecondary intent="danger" type="button" disabled={busy} onClick={onClose}>{t('cancel')}</BtnSecondary></div></form></Modal>;
 }
 
 
