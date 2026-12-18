@@ -1,3 +1,4 @@
+import {automaticEnd} from './live.mjs';
 import {workstationOptions} from './supply.mjs';
 export function closingStationOptions(stations,snapshot,runs,selected,separatorLabel,now=new Date()){
  const merged=[...new Map([...(snapshot.runs||[]),...runs].map(r=>[r.id||r.station_code+':'+r.item_id,r])).values()];
@@ -18,8 +19,9 @@ export function quickFinishSubmission(products,quantities,request,newId,now=new 
  if(finishTime!==undefined){
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(finishTime))return {error:'pl_finish_invalid'};
   if(finishTime!==now.toTimeString().slice(0,5)){
-   const [hour,minute]=finishTime.split(':').map(Number);end.setHours(hour,minute,0,0);
-   if(end>now)end.setDate(end.getDate()-1);
+   const dates=products.map(p=>automaticEnd(p.run.started_at,finishTime));
+   if(dates.some(d=>!d||d!==dates[0]))return {error:'pl_finish_invalid'};
+   end=new Date(dates[0]);
   }
  }
  if(products.some(p=>end<=new Date(p.run.started_at)||p.run.latest_at&&end<new Date(p.run.latest_at)))return {error:'pl_finish_invalid'};
