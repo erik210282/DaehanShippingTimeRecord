@@ -32,7 +32,7 @@ try{
   if(screen==='daily')await page.getByRole('button',{name:/Record production/i}).click();
   else await page.locator('.live-machine').getByRole('button',{name:'Edit',exact:true}).click();
   const dialog=page.getByRole('dialog').first();
-  const stationLabel=screen==='daily'?'Code':'Workstation';
+  const stationLabel='Workstation';
   if(screen==='daily')await choose(dialog,stationLabel,'M1 · First');
   await checkParts(dialog,['PN-A'],['PN-B','PN-OTHER']);
   await choose(dialog,stationLabel,'M2 · Second');
