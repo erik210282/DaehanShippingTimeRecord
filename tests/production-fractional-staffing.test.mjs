@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {validStationPeople,validateReport,reportMetrics} from '../src/production/model.mjs';
+const report={item_id:'part',start_time:'06:00',end_time:'14:30',people:2.5,machine_minutes:480,downtime_minutes:0,break_minutes:30,break_count:1,machine_quantity:500,scrap_quantity:0,rework_quantity:0,full_boxes:0,pallets:0,report_mode:'production'};
+const options={station:{active:true,name:'Assembly'},forSubmit:false};
+assert.equal(validateReport(report,options),null);
+assert.equal(reportMetrics(report).laborHours,20);
+assert.equal(validateReport({...report,people:0.5},options),null);
+assert.equal(reportMetrics({...report,people:0.5}).laborHours,4);
+assert.equal(validateReport({...report,people:0},options),'pr_time_invalid');
+assert.equal(validateReport({...report,people:2.555},options),'pr_time_invalid');
+assert.equal(validateReport({...report,machine_quantity:500.5},options),'pr_quantity_invalid');
+assert.equal(validStationPeople('2.5'),true);
+assert.equal(validStationPeople(''),false);
+assert.equal(validStationPeople(Infinity),false);
+console.log('PASS: fractional staffing, labor hours, invalid values, whole-piece quantities');
