@@ -435,7 +435,7 @@ export default function Production({access}) {
 
    {edit.start_calendar_date&&edit.production_date!==edit.start_calendar_date&&<p className="inv-muted">{t("pr_date")}: {edit.production_date}</p>}<ProductionClockInput label={uiTitle(t('rp_daily'))} value={edit.end_time} onChange={end_time=>setEdit(changeDailyShared(edit,{end_time}))}/><p className="inv-muted">{t('rp_help')}</p>
 
-   {numeric('people','pr_people',{min:1})}
+   {numeric('people','pr_people',{min:0.01,step:'0.01'})}
 
    {isTurntable(stationFor(edit))&&numeric('turns','pr_turns')}
 
