@@ -39,7 +39,7 @@ export function machineReviewState(report,reports,runs=[]){
  const rows=report?machineReviewRows(report,reports,runs):[];
  return {rows,draft:rows.find(row=>row.status==='draft'),
   canPost:rows.some(row=>row.status==='submitted')&&rows.every(row=>['submitted','posted'].includes(row.status)),
-  canReturn:rows.some(row=>row.status==='submitted')&&rows.every(row=>['submitted','draft'].includes(row.status))};
+  canReturn:rows.some(row=>['submitted','posted'].includes(row.status))&&rows.every(row=>['submitted','draft','posted'].includes(row.status))};
 }
 export function machineReviewPayload(report,reports,runs=[]){
  return {products:machineReviewRows(report,reports,runs).map(row=>({id:row.id}))};
