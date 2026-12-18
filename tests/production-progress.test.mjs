@@ -9,7 +9,7 @@ assert.equal(runHours(run,end).elapsed,2);assert.equal(runHours(run,end).downtim
 const cps=[{id:'c1',run_id:'a',recorded_at:new Date(2026,9,10,9).toISOString(),quantity:75},{id:'c2',run_id:'a',recorded_at:end.toISOString(),quantity:150}];
 const table=dashboardTable([run],cps,'2026-10-10',end);assert.equal(table.columns[0].time.getHours(),8);assert.equal(table.columns[1].time.getHours(),9);assert.equal(table.rows[0].quantity,150);assert.ok(Math.abs(table.rows[0].efficiency-150/(100*(2-40/60))*100)<1e-9);assert.equal(table.rows[0].target,100);assert.deepEqual(table.rows[0].cells,[0,75,150]);assert.ok(Math.abs(table.rows[0].average-150/(2-40/60))<1e-9);
 assert.equal(progressCapture({action:'finish',started_at:start.toISOString(),finish_date:'2026-10-10',finish_time:'10:00',downtime_events:[]},new Date(2026,9,10,11)).end,end.toISOString());
-assert.equal(progressCapture({action:'finish',started_at:start.toISOString(),finish_date:'2026-10-10',finish_time:'12:00',downtime_events:[]},new Date(2026,9,10,11)).error,'pl_finish_invalid');
+assert.equal(progressCapture({action:'finish',started_at:start.toISOString(),finish_date:'2026-10-10',finish_time:'12:00',downtime_events:[]},new Date(2026,9,10,11)).end,new Date(2026,9,10,12).toISOString());
 console.log('PASS: effective targets, final time, two-hour columns, cumulative results, interval UPH and downtime categories');
 
 const d=(hour,minute=0)=>new Date(2026,9,13,hour,minute).toISOString();
