@@ -246,9 +246,9 @@ const phrases={
   "상세 / 검토"
  ],
  "workflow_hint": [
-  "Captura → revisión del supervisor → confirmación de inventario. Guardar o enviar un reporte no modifica existencias.",
-  "Capture → supervisor review → inventory confirmation. Saving or submitting a report does not change stock.",
-  "입력 → 감독자 검토 → 재고 반영. 저장 또는 제출만으로 재고는 변경되지 않습니다."
+  "Al enviar el reporte se actualiza el inventario automáticamente. Guardar un borrador no modifica existencias.",
+  "Submitting the report automatically posts it to inventory. Saving a draft does not change stock.",
+  "보고서를 제출하면 재고에 자동 반영됩니다. 초안을 저장할 때는 재고가 변경되지 않습니다."
  ],
  "summary_hint": [
   "El resumen usa los registros de los filtros seleccionados, incluidos borradores. Filtra por Confirmado en inventario para ver solo registros confirmados.",
@@ -336,10 +336,11 @@ const phrases={
   "초안 저장"
  ],
  "submit": [
-  "Enviar a revisión",
-  "Submit for review",
-  "검토 제출"
+  "Enviar reporte",
+  "Submit report",
+  "보고서 제출"
  ],
+ "close_details": ["Cerrar", "Close", "닫기"],
  "return_draft": [
   "Devolver a borrador",
   "Return to draft",
@@ -356,9 +357,9 @@ const phrases={
   "자재 사용 및 생산량 확인"
  ],
  "confirm_post": [
-  "Se descontarán los insumos mostrados y el empaque seleccionado. Solo las piezas en cajas completas entrarán a FG; las piezas buenas sin empacar irán a WIP. El rework sigue pendiente. Esta confirmación no puede editarse.",
-  "The displayed inputs and selected packing materials will be consumed. Only full-box pieces enter FG; unpacked good pieces enter WIP. Rework remains pending. This confirmation cannot be edited.",
-  "표시된 투입품과 선택 포장재를 차감합니다. 완성 박스 수량만 FG에 반영되고 미포장 양품은 WIP로 이동합니다. 재작업은 대기로 유지되며 확정 기록은 편집할 수 없습니다."
+  "Se descontarán los insumos mostrados y el empaque seleccionado. Solo las piezas en cajas completas entrarán a FG; las piezas buenas sin empacar irán a WIP. El rework sigue pendiente. El supervisor puede devolver el reporte a borrador para revertir los movimientos.",
+  "The displayed inputs and selected packing materials will be consumed. Only full-box pieces enter FG; unpacked good pieces enter WIP. Rework remains pending. A supervisor can return the report to draft to reverse the movements.",
+  "표시된 투입품과 선택 포장재를 차감합니다. 완성 박스 수량만 FG에 반영되고 미포장 양품은 WIP로 이동합니다. 재작업은 대기로 유지되며 감독자는 초안으로 반환하여 재고 이동을 취소할 수 있습니다."
  ],
  "posted_help": [
   "Reporte confirmado. Inventario actualizado una sola vez.",
