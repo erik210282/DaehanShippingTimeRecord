@@ -49,7 +49,7 @@ import DepartmentNav from '../components/DepartmentNav';
 
 import {CatalogInput,CatalogSelect} from '../components/SharedCatalogFields';
 
-import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TablePagination} from '../components/controls';
+import {BtnPrimary,BtnSecondary,BtnEditDark,BtnDanger,TableFilterPagination} from '../components/controls';
 
 import {supabase} from '../supabase/client';
 
@@ -119,7 +119,7 @@ export default function Production({access}) {
  const setFrom=from=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],from}}));
  const setTo=to=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],to}}));
 
- const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(25),[edit,setEdit]=useState(null),[review,setReview]=useState(null);
+ const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(10),[edit,setEdit]=useState(null),[review,setReview]=useState(null);
 
  const [dailyChoice,setDailyChoice]=useState(null),[confirming,setConfirming]=useState(false),[printReport,setPrintReport]=useState(null);
 
@@ -176,7 +176,7 @@ export default function Production({access}) {
  }),[data,stationFilter,machineType,statusFilter,from,to,filter,tab,supervisor]);
 
  const dailyGroups=machineReportGroups(filtered,supply.data.runs);
- const dailyPage=Math.min(page,Math.max(1,Math.ceil(dailyGroups.length/pageSize)));
+ const dailyRows=dailyGroups.flatMap(group=>group.reports.map(r=>({group,r})));
 
  useEffect(()=>setPage(1),[filter,stationFilter,machineType,statusFilter,from,to]);
 
@@ -332,6 +332,13 @@ export default function Production({access}) {
 
  const stock=(id,area)=>Number(data.balances.find(b=>b.item_id===id&&b.area===area)?.quantity||0);
 
+ const summaryRows=datedStationSummary(filtered,uid=>data.reporters.find(person=>person.uid===uid)?.nombre).flatMap(group=>group.products.map((product,index)=>({group,product,index})));
+ const tableRows=tab==='summary'?summaryRows:dailyRows,tablePages=Math.max(1,Math.ceil(tableRows.length/pageSize)),tablePage=Math.min(page,tablePages),tableSlice={rows:tableRows.slice((tablePage-1)*pageSize,tablePage*pageSize),current:tablePage,pages:tablePages,total:tableRows.length};
+ const tablePaging=<TableFilterPagination slice={tableSlice} query={filter} size={pageSize} pageSizeOptions={[10,25,50,100]} onQueryChange={setFilter} onSizeChange={size=>{setPageSize(size);setPage(1);}} onPageChange={setPage}/>;
+ const baseKeys=['pr_date','pr_station','pr_part_name','pr_reporter','pr_machine_quantity','pr_good','pr_scrap','pr_rework','pr_boxes'];
+ const dailyKeys=[...baseKeys,'pr_packing_type','pr_machine_minutes','pr_downtime','pr_people','pr_total_hours','pr_labor_hours','pr_turns','status','actions'],summaryKeys=[...baseKeys,'pr_machine_minutes','pr_downtime','pr_labor_hours','actions'];
+ const colWidths={pr_date:110,pr_station:180,pr_part_name:255,pr_reporter:125,pr_machine_quantity:108,pr_good:90,pr_scrap:85,pr_rework:100,pr_boxes:80,pr_packing_type:130,pr_machine_minutes:110,pr_downtime:110,pr_people:95,pr_total_hours:95,pr_labor_hours:110,pr_turns:105,status:125,actions:150};
+ const reportTableHead=keys=><><colgroup>{keys.map(key=><col key={key} style={{width:colWidths[key]}}/>)}</colgroup><thead><tr>{keys.map(key=><th key={key}>{uiTitle(t(key,{defaultValue:key==='pr_part_name'?'Part - Name':key}))}</th>)}</tr></thead></>;
  const numeric=(key,label,{min=0,step='1',required=true}={})=><CatalogInput key={key} label={uiTitle(t(label))} placeholder={t(key==='people'?'pr_enter_people':'pr_enter_value',{field:t(label)})} required={required} inputMode={step==='1'?'numeric':'decimal'} type="number" min={min} step={step} value={edit[key]??''} onChange={ev=>setEdit(groupQuantity(edit,{[key]:ev.target.value},data.items))}/>;
 
  const consumptionTable=r=><div className="table-wrap"><table className="table"><thead><tr><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('name'))}</th><th>{uiTitle(t('inv_area'))}</th><th>{uiTitle(t('pr_consume'))}</th><th>{uiTitle(t('inv_unit'))}</th>{r.status!=='posted'&&<th>{uiTitle(t('inv_balance'))}</th>}</tr></thead><tbody>
@@ -363,7 +370,7 @@ export default function Production({access}) {
     <CatalogSelect label={uiTitle(t('pr_machine_type_filter'))} value={machineType} onChange={setMachineType} options={stationTypeOptions(data.stations,t('pl_all'))}/>
     <CatalogSelect label={uiTitle(t('status'))} value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:t('rc_all')},...['draft','submitted','posted'].map(value=>({value,label:t('pr_'+value)}))]}/>
 
-    <CatalogInput label={uiTitle(t('search'))} value={filter} onChange={ev=>setFilter(ev.target.value)}/>
+
 
    </>}{tab==='records'&&!supervisor&&<CatalogSelect label={uiTitle(t('pr_machine_type_filter'))} value={machineType} onChange={setMachineType} options={stationTypeOptions(data.stations,t('pl_all'))}/>}</div><div className="report-actions">
 
@@ -384,26 +391,11 @@ export default function Production({access}) {
 
     <p className="inv-muted">{t('pr_summary_hint')}</p><div className="production-metrics">{[['pr_machine_quantity',totals.machine_quantity],['pr_good',totals.good_quantity],['pr_scrap',totals.scrap_quantity],['pr_rework',totals.rework_quantity],['pr_boxes',totals.full_boxes],['pr_labor_hours',totals.labor]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{fmt(value)}</strong></div>)}</div>
 
-    <div className="table-wrap catalog-table-scroll"><table className="table production-summary-table" style={{minWidth:1800}}><thead><tr>{['pr_date','pr_station','inv_part','pr_reporter','pr_machine_quantity','pr_good','pr_scrap','pr_rework','pr_boxes','pr_machine_minutes','pr_downtime','pr_labor_hours','actions'].map(key=><th key={key}>{uiTitle(t(key))}</th>)}</tr></thead><tbody>{datedStationSummary(filtered,uid=>data.reporters.find(person=>person.uid===uid)?.nombre).flatMap(group=>group.products.map((product,index)=>{const machine=byStation.find(s=>s.code===group.code&&s.production_date===group.production_date),count=group.products.length,incomplete=group.reports.find(reportNeedsCompletion),actionState=reportActionState(group.reports);return <tr key={group.key+'|'+product.item_id}>{index===0&&<td rowSpan={count}>{group.production_date}</td>}{index===0&&<td rowSpan={count} style={{minWidth:220}}>{stationLabel({station_code:group.code},data.stations)}</td>}<td style={{minWidth:200}}>{partLabel(data.items.find(i=>i.id===product.item_id))}</td><td>{[...product.reporters].join(', ')||'—'}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(key=><td key={key}>{fmt(product[key])}</td>)}{index===0&&<>{['machine','downtime','labor'].map(key=><td key={key} rowSpan={count}>{fmt(machine?.[key])}</td>)}<td rowSpan={count}>{manage&&<div className="production-row-actions">{incomplete?<BtnEditDark intent="danger" disabled={busy} onClick={()=>completeReport(incomplete)}>{t('ps_complete_daily')}</BtnEditDark>:<><BtnSecondary intent={actionState.intent} disabled={busy} onClick={()=>{setError('');setConfirming(false);setReview(group.reports.find(r=>r.status!=='posted')||group.reports[0]);}}>{t(actionState.detailKey)}</BtnSecondary><BtnEditDark intent="neutral" disabled={busy} onClick={()=>setPrintReport(summaryPrintReport(group,supply.data.runs))}>{t('dt_print')}</BtnEditDark></>}</div>}</td></>}</tr>;}))}</tbody></table></div>
-
-   </>:<div className="table-wrap catalog-table-scroll"><table className="table production-daily-table"><thead><tr>{['pr_date','pr_station','inv_part','name','pr_machine_quantity','pr_good','pr_scrap','pr_rework','pr_boxes','pr_packing_type','pr_machine_minutes','pr_downtime','pr_people','pr_total_hours','pr_labor_hours','pr_turns','status','actions'].map(k=><th key={k}>{uiTitle(t(k))}</th>)}</tr></thead><tbody>
-
-    {dailyGroups.slice((dailyPage-1)*pageSize,dailyPage*pageSize).flatMap(group=>{
-     const anchor=group.reports[0],count=group.reports.length,incomplete=group.reports.find(reportNeedsCompletion),actionState=reportActionState(group.reports);
-     const cutoffs=[...new Set(group.reports.map(r=>String(r.end_time||'').slice(0,5)+(r.ends_next_day?' (+1)':'')))];
-     return group.reports.map((r,index)=><tr key={r.id}>
-      {index===0&&<><td rowSpan={count}>{anchor.production_date}<small style={{display:'block'}}>{t('rp_time')}: {cutoffs.join(' / ')}</small></td><td className="production-machine-cell" rowSpan={count}>{stationLabel(anchor,data.stations)}</td></>}
-      <td>{itemFor(r)?.part_number}</td><td>{itemFor(r)?.part_name}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(k=><td key={k}>{fmt(k==='rework_quantity'?displayRework(r):r[k])}</td>)}<td>{packingName(r)||'—'}</td><td>{fmt(r.machine_minutes)}</td><td>{fmt(reportMetrics(r).totalDowntime)}</td><td>{r.people}</td><td>{fmt(r.elapsed_minutes/60)}</td><td>{fmt(reportMetrics(r).laborHours)}</td><td>{r.turns??'—'}</td><td><span className={'production-status production-status-'+r.status}>{t('pr_'+r.status)}</span></td>
-      {index===0&&<td className="production-actions-cell" rowSpan={count}><div className="production-row-actions">
-       {incomplete?<BtnPrimary intent="danger" disabled={busy} onClick={()=>completeReport(incomplete)}>{t('ps_complete_daily')}</BtnPrimary>:<><BtnSecondary intent={actionState.intent} disabled={busy} onClick={()=>{setError('');setConfirming(false);setReview(anchor);}}>{t(actionState.detailKey)}</BtnSecondary>
-       {manage&&<BtnEditDark intent="neutral" disabled={busy} onClick={()=>setPrintReport(anchor)}>{t('dt_print')}</BtnEditDark>}</>}
-      </div></td>}
-     </tr>);
-    })}
-
-    {!filtered.length&&<tr><td colSpan="18">{t('no_results_found')}</td></tr>}
-
-   </tbody></table><TablePagination totalRows={dailyGroups.length} page={dailyPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(1);}}/></div>}
+    {tablePaging}<div className="table-wrap catalog-table-scroll"><table className="table production-summary-table standardized-production-table" style={{minWidth:summaryKeys.reduce((sum,k)=>sum+colWidths[k],0)}}>{reportTableHead(summaryKeys)}<tbody>{tableSlice.rows.map(({group,product,index})=>{const machine=byStation.find(s=>s.code===group.code&&s.production_date===group.production_date),incomplete=group.reports.find(reportNeedsCompletion),actionState=reportActionState(group.reports);return <tr key={group.key+'|'+product.item_id}><td>{group.production_date}</td><td>{stationLabel({station_code:group.code},data.stations)}</td><td>{partLabel(data.items.find(i=>i.id===product.item_id))}</td><td>{[...product.reporters].join(', ')||'—'}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(key=><td key={key}>{fmt(product[key])}</td>)}{['machine','downtime','labor'].map(key=><td key={key}>{index===0?fmt(machine?.[key]):'—'}</td>)}<td>{manage&&<div className="production-row-actions">{incomplete?<BtnEditDark intent="danger" disabled={busy} onClick={()=>completeReport(incomplete)}>{t('ps_complete_daily')}</BtnEditDark>:<><BtnSecondary intent={actionState.intent} disabled={busy} onClick={()=>{setError('');setConfirming(false);setReview(group.reports.find(r=>r.status!=='posted')||group.reports[0]);}}>{t(actionState.detailKey)}</BtnSecondary><BtnEditDark intent="neutral" disabled={busy} onClick={()=>setPrintReport(summaryPrintReport(group,supply.data.runs))}>{t('dt_print')}</BtnEditDark></>}</div>}</td></tr>;})}{!tableSlice.total&&<tr><td colSpan={summaryKeys.length}>{t('no_results_found')}</td></tr>}</tbody></table></div>
+   </>:<>{tablePaging}<div className="table-wrap catalog-table-scroll"><table className="table production-daily-table standardized-production-table" style={{minWidth:dailyKeys.reduce((sum,k)=>sum+colWidths[k],0)}}>{reportTableHead(dailyKeys)}<tbody>
+    {tableSlice.rows.map(({group,r})=>{const anchor=group.reports[0],incomplete=group.reports.find(reportNeedsCompletion),actionState=reportActionState(group.reports);return <tr key={r.id}><td>{r.production_date}</td><td>{stationLabel(r,data.stations)}</td><td>{partLabel(itemFor(r))}</td><td>{data.reporters.find(person=>person.uid===r.created_by)?.nombre||'—'}</td>{['machine_quantity','good_quantity','scrap_quantity','rework_quantity','full_boxes'].map(k=><td key={k}>{fmt(k==='rework_quantity'?displayRework(r):r[k])}</td>)}<td>{packingName(r)||'—'}</td><td>{fmt(r.machine_minutes)}</td><td>{fmt(reportMetrics(r).totalDowntime)}</td><td>{r.people}</td><td>{fmt(r.elapsed_minutes/60)}</td><td>{fmt(reportMetrics(r).laborHours)}</td><td>{r.turns??'—'}</td><td><span className={'production-status production-status-'+r.status}>{t('pr_'+r.status)}</span></td><td><div className="production-row-actions">{incomplete?<BtnPrimary intent="danger" disabled={busy} onClick={()=>completeReport(incomplete)}>{t('ps_complete_daily')}</BtnPrimary>:<><BtnSecondary intent={actionState.intent} disabled={busy} onClick={()=>{setError('');setConfirming(false);setReview(anchor);}}>{t(actionState.detailKey)}</BtnSecondary>{manage&&<BtnEditDark intent="neutral" disabled={busy} onClick={()=>setPrintReport(anchor)}>{t('dt_print')}</BtnEditDark>}</>}</div></td></tr>;})}
+    {!tableSlice.total&&<tr><td colSpan={dailyKeys.length}>{t('no_results_found')}</td></tr>}
+   </tbody></table></div></>}
 
   </section>}</SectionPermission></main>
 
