@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {shiftPlanProblem} from '../src/production/shiftPlan.mjs';
+const now=new Date('2026-12-18T15:45:00Z');
+const plan=at=>({started_at:at,shift_hours:10,stations:[{station_code:'M1',item_ids:['a','b'],started_at:at,planned_hours:10,product_hours:{a:10,b:5}}]});
+assert.equal(shiftPlanProblem(plan('2026-12-18T14:00:00Z'),now),'');
+assert.equal(shiftPlanProblem(plan('2026-12-18T08:00:00Z'),now),'');
+assert.equal(shiftPlanProblem(plan('2026-12-18T07:59:00Z'),now),'ps_shift_date_past');
+assert.equal(shiftPlanProblem(plan('2026-12-19T14:00:00Z'),now),'');
+assert.equal(shiftPlanProblem(plan('invalid'),now),'pl_start_invalid');
+console.log('PASS same-day late start, plant date boundary, future schedule and invalid date');

@@ -51,7 +51,7 @@ export default function ProductionSupply({items,stations,manage,mode,onCloseShif
  const closeEdit=()=>{if(!lock.current){setEdit(null);setScheduleKey(null);}};
  const updateSchedule=patch=>setEdit(v=>({...v,stations:v.stations.map(row=>row.key===scheduleKey?{...row,...patch,...('custom_hours' in patch?{product_hours:{}}:{})}:row)}));
  async function save(e){e.preventDefault();if(lock.current)return;const payload=mode==='shifts'?shiftPlanPayload(edit):materialLoadPayload(edit,partEntries);
- if(mode==='shifts'&&shiftPlanProblem(payload)){setError('pl_start_invalid');return;}
+ if(mode==='shifts'){const problem=shiftPlanProblem(payload);if(problem){setError(problem);return;}}
  if(mode!=='shifts'&&(!edit.station_code||!payload.entries.length||payload.entries.some(row=>!materialIds.includes(row.item_id)||!Number.isFinite(Number(row.quantity))||Number(row.quantity)<=0||Number(row.quantity)>1000000000))){setError('ps_load_invalid');return;}
  lock.current=true;setBusy(true);try{const {error:failure}=await productionRpc(mode==='shifts'?'production_shift_plan':'production_supply_action',mode==='shifts'?{p_data:payload}:{p_action:'load-batch',p_data:payload});if(failure)throw failure;setEdit(null);setScheduleKey(null);await refresh();}catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
  }
