@@ -22,14 +22,14 @@ export function dailyProductOptions(edit,runs=[],configured=[]){
 export function selectProducts(edit,ids,newId,runs=[],reports=[]){
  const saved=dailyProducts(edit),linked=!!(edit.shift_session_id||edit.live_run_id);
  const sessionRuns=linked?dailySessionRuns(edit,runs):[];
- const products=[...new Set(ids)].flatMap(item_id=>{
+ const products=[...new Set(ids)].flatMap((item_id,index)=>{
   const existing=saved.find(r=>r.item_id===item_id);
   if(existing)return [pick(existing)];
   const run=sessionRuns.find(r=>r.item_id===item_id);
   if(linked&&!run)return [];
   const draft=run&&reports.find(r=>r.live_run_id===run.id&&r.status==='draft');
   if(draft)return [pick({...edit,...neutralLegacyDraft(draft)})];
-  return [pick({...edit,id:!saved.length&&!linked?edit.id:newId(),item_id,live_run_id:run?.id||null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',carryover_quantity:null,scrap_quantity:'0',rework_quantity:'0',rework_completed:null,packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:'',packing_breakdown:[],downtime_events:run?(run.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)})):edit.downtime_events})];
+  return [pick({...edit,id:!saved.length&&!linked&&index===0&&edit.id?edit.id:newId(),item_id,live_run_id:run?.id||null,machine_quantity:run?.latest_at?String(run.latest_quantity):'',carryover_quantity:null,scrap_quantity:'0',rework_quantity:'0',rework_completed:null,packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,note:'',packing_breakdown:[],downtime_events:run?(run.downtime_events||[]).map(d=>({...d,start_time:new Date(d.start_at).toTimeString().slice(0,5),end_time:new Date(d.end_at).toTimeString().slice(0,5),minutes:String((new Date(d.end_at)-new Date(d.start_at))/60000)})):edit.downtime_events})];
  });
  if(linked&&!products.length)return edit;
  const current=products.find(r=>r.item_id===edit.item_id)||products[0];
