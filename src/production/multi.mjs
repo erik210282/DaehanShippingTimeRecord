@@ -7,9 +7,20 @@ export function dailyProducts(edit){
  const rows=Array.isArray(edit.products)?edit.products:edit.item_id?[pick(edit)]:[];
  return rows.map(row=>({...edit,...row,...(row.item_id===edit.item_id?pick(edit):{}),products:undefined}));
 }
+export function dailySessionRuns(edit,runs=[]){
+ const anchor=runs.find(r=>r.id===edit.live_run_id);
+ const key=anchor?.session_id||anchor?.id||edit.machine_session_id||String(edit.shift_session_id||'').replace(/^closed:/,'');
+ const closed=anchor?!!anchor.closed_at:String(edit.shift_session_id||'').startsWith('closed:');
+ return key?runs.filter(r=>!r.deleted_at&&r.station_code===edit.station_code&&(r.session_id||r.id)===key&&!!r.closed_at===closed):[];
+}
+export function dailyProductOptions(edit,runs=[],configured=[]){
+ if(!edit.station_code)return [];
+ const selected=dailyProducts(edit).map(r=>r.item_id);
+ return [...new Set([...selected,...(edit.shift_session_id||edit.live_run_id?dailySessionRuns(edit,runs).map(r=>r.item_id):configured)])];
+}
 export function selectProducts(edit,ids,newId,runs=[],reports=[]){
  const saved=dailyProducts(edit),linked=!!(edit.shift_session_id||edit.live_run_id);
- const sessionRuns=linked?runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')):[];
+ const sessionRuns=linked?dailySessionRuns(edit,runs):[];
  const products=[...new Set(ids)].flatMap(item_id=>{
   const existing=saved.find(r=>r.item_id===item_id);
   if(existing)return [pick(existing)];

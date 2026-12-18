@@ -21,7 +21,7 @@ import {partLabel} from '../production/supply.mjs';
 import ProductionRework from '../production/ProductionRework';
 import {SectionPermission,useRoleAccess} from '../RoleAccess';
 import ProductionParameters from '../production/ProductionParameters';
-import {groupedReportRows,groupQuantity,dailyProducts,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
+import {groupedReportRows,groupQuantity,dailyProducts,dailyProductOptions,selectProducts,switchProduct,openCapture,sharedTimeRows,registerMulti,changeDailyShared,dailyMissing,addDailyMissing,dailyMachineKey} from '../production/multi.mjs';
 
 import ProductionSupply,{ProductionSupplyAlerts} from '../production/ProductionSupply';
 import {useSupply} from '../production/useSupply';
@@ -416,9 +416,9 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:current.products?.map(row=>({...row,carryover_quantity:null}))};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items,['FG','SEMI'],dailyProducts(current).map(p=>p.item_id)),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:undefined,item_id:'',live_run_id:null,shift_session_id:'',machine_session_id:undefined};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
-   <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>(edit.shift_session_id||edit.live_run_id?supply.data.runs.filter(r=>r.station_code===edit.station_code&&(r.session_id||r.id)===edit.machine_session_id&&!!r.closed_at===!!String(edit.shift_session_id||'').startsWith('closed:')).map(r=>r.item_id):workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
+   <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>dailyProductOptions(edit,supply.data.runs,workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 
  
 
