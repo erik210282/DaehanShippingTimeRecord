@@ -514,9 +514,9 @@ export default function Production({access}) {
 
    {reviewState.draft&&<BtnPrimary intent="danger" disabled={busy} onClick={()=>completeReport(reviewState.draft)}>{t('ps_complete_daily')}</BtnPrimary>}
    {supervisor&&reviewState.canPost&&<BtnPrimary intent="confirm" disabled={busy} onClick={()=>setConfirming(true)}>{t('pr_post_inventory')}</BtnPrimary>}
-   {supervisor&&reviewState.canReturn&&<BtnSecondary intent="neutral" disabled={busy} onClick={()=>action('return',review)}>{t('pr_return_draft')}</BtnSecondary>}
+   {supervisor&&reviewState.canReturn&&<BtnSecondary intent="warning" disabled={busy} onClick={()=>action('return',review)}>{t('pr_return_draft')}</BtnSecondary>}
 
-   <BtnSecondary intent="danger" style={{backgroundColor:'#dc3545',color:'#fff',borderColor:'#dc3545'}} disabled={busy} onClick={()=>{setReview(null);setConfirming(false);}}>{t('cancel')}</BtnSecondary>
+   <BtnSecondary intent={supervisor?'danger':'neutral'} disabled={busy} onClick={()=>{setReview(null);setConfirming(false);}}>{t(supervisor?'cancel':'pr_close_details')}</BtnSecondary>
 
   </div>
 
