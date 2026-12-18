@@ -69,10 +69,10 @@ export function validateReport(r,{station,bom,profile,forSubmit=true}={}) {
  if(!r.item_id)return 'pr_item_required';
  const numbers=['machine_minutes','downtime_minutes','break_minutes','break_count','people','machine_quantity','scrap_quantity','rework_quantity','full_boxes','pallets'];
  if(numbers.some(key=>r[key]===''||r[key]==null||!Number.isFinite(Number(r[key]))||Number(r[key])<0))return 'pr_invalid';
- if(!Number.isFinite(m.elapsed)||m.elapsed<=0||m.elapsed>1440||Number(r.people)<1||m.idle<0||
+ if(!Number.isFinite(m.elapsed)||m.elapsed<=0||m.elapsed>1440||!validStationPeople(r.people)||m.idle<0||
    (Number(r.break_count)===0)!==(Number(r.break_minutes)===0)||
    (Number(r.downtime_minutes)>0&&!r.downtime_reason?.trim()))return 'pr_time_invalid';
- if(['break_count','people','machine_quantity','scrap_quantity','rework_quantity','full_boxes','pallets'].some(key=>!Number.isInteger(Number(r[key])))||Number(r.scrap_quantity)>Number(r.machine_quantity)||m.good<0||m.packed>m.good+carryover)return 'pr_quantity_invalid';
+ if(['break_count','machine_quantity','scrap_quantity','rework_quantity','full_boxes','pallets'].some(key=>!Number.isInteger(Number(r[key])))||Number(r.scrap_quantity)>Number(r.machine_quantity)||m.good<0||m.packed>m.good+carryover)return 'pr_quantity_invalid';
  if(isTurntable(station)&&(r.turns===''||r.turns==null||!Number.isInteger(Number(r.turns))||Number(r.turns)<0))return 'pr_turns_required';
  if(Number(r.full_boxes)>0&&!profile&&!r.packing_breakdown?.length)return 'pr_pack_missing';
  if(Number(r.full_boxes)===0&&Number(r.pallets)!==0)return 'pr_quantity_invalid';
@@ -107,3 +107,6 @@ export function packingProfiles(item,bom) {
  return (bom?.inventory_bom_packaging||[]).map(p=>({...p,packing_item_id:null}));
 }
 
+
+// Staffing is an allocated headcount; shared workers can be fractional.
+export function validStationPeople(value){const n=Number(value);return Number.isFinite(n)&&n>0&&Math.round(n*100)/100===n;}
