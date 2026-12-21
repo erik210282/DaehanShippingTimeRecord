@@ -32,3 +32,26 @@ export async function readDailyReports(db,cache,loadRows){
  });
  return Object.keys(grouped).sort().reverse().flatMap(day=>grouped[day]);
 }
+
+export async function readSupplySnapshot(db,cache){
+ const parts=await readSnapshotDelta(db,cache,'production_supply_snapshot_compact',{},async()=>{
+  const fallback=await db.rpc('production_supply_snapshot');
+  if(fallback.error) throw fallback.error;
+  return fallback.data;
+ });
+ if(!Object.prototype.hasOwnProperty.call(parts,'runs_order')) return parts;
+ const result=Object.fromEntries(Object.entries(parts).filter(([key])=>!['runs_order','loads_order'].includes(key)&&!key.startsWith('runs_bucket_')&&!key.startsWith('loads_bucket_')));
+ for(const field of ['runs','loads']){
+  const rows=new Map();
+  for(const [key,bucket] of Object.entries(parts)){
+   if(!key.startsWith(field+'_bucket_'))continue;
+   for(const [id,row] of Object.entries(bucket)) rows.set(id,row);
+  }
+  if(!Array.isArray(parts[field+'_order']))throw Error('invalid_snapshot_delta');
+  result[field]=parts[field+'_order'].map(id=>{
+   if(!rows.has(id))throw Error('invalid_snapshot_delta');
+   return rows.get(id);
+  });
+ }
+ return result;
+}
