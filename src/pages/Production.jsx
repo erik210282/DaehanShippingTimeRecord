@@ -1,3 +1,4 @@
+import {readDailyReports} from '../production/snapshotDelta.mjs';
 import {productionReferences} from '../production/referenceCache.mjs';
 import ProductionForceClose from '../production/ProductionForceClose';
 import {localDate,productionDate} from '../production/live.mjs';
@@ -127,7 +128,7 @@ export default function Production({access}) {
 
  const fmt=value=>Number(value||0).toLocaleString('en-US',{maximumFractionDigits:3});
 
- const referenceCache=useRef(null);
+ const referenceCache=useRef(null),reportsCache=useRef(null);
  const needsDaily=['records','summary'].includes(tab);
  const scope=JSON.stringify([access.userId,access.admin,access.memberships]);
  const refresh=useCallback(async()=>{
@@ -142,13 +143,13 @@ export default function Production({access}) {
     ]);
     return {items:items.map(i=>({...i,part_name:i.productos?.nombre||i.part_name,description:i.productos?.descripcion??i.description})),stations,reporters};
    },async()=>normalizeRecipes(await allRows(()=>supabase.from('inventory_boms').select(recipeSelect).eq('archived',false).order('id'))))),
-   needsDaily?allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id')):Promise.resolve([]),
+   needsDaily?readDailyReports(supabase,reportsCache,()=>allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id'))):Promise.resolve([]),
    needsDaily?unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')):Promise.resolve([])
   ]);
   if(live.current&&n===request.current){setData({...reference,reports,balances});setError('');setLoading(false);}
   
  },[allowed,needsDaily,scope]);
- useEffect(()=>{live.current=true;setLoading(true);refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;off();};},[refresh]);
+ useEffect(()=>{live.current=true;setLoading(true);refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;reportsCache.current=null;off();};},[refresh]);
 
  const [reportConsumption,setReportConsumption]=useState({id:null,rows:[],loading:false,error:''});
  const postedReviewId=review?.status==='posted'?review.id:null;
