@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const file=fs.existsSync('src/production/snapshotDelta.mjs')?'src/production/snapshotDelta.mjs':'production/snapshotDelta.js';
-const read=vm.runInNewContext(fs.readFileSync(file,'utf8').replace('export ','')+'\nreadSnapshotDelta');
+const {readSnapshotDelta:read,readDailyReports}=vm.runInNewContext(fs.readFileSync(file,'utf8').replaceAll('export ','')+'\n({readSnapshotDelta,readDailyReports})');
 const cache={current:null}, params={p_from:'2026-12-15',p_to:'2026-12-16'};
 let step=0, calls=[];
 const db={rpc:async(name,args)=>{
@@ -35,3 +35,11 @@ resolveOld({data:{versions:{runs:'old'},changed:{runs:[7]}}});await old;
 assert.deepEqual(plain(cache.current.snapshot),{runs:[8]},'Late response must not poison cache');
 await assert.rejects(read({rpc:async()=>({data:{versions:{runs:'x'},changed:{}}})},{current:null},'live',params),/invalid_snapshot_delta/);
 console.log('PASS delta snapshots: changed sections, unchanged sections, removed keys, date isolation, authorization, rollout fallback, out-of-order requests');
+
+const dailyCache={current:null};
+let dailyCalls=0;
+const dailyDb={rpc:async()=>({data:++dailyCalls===1?{versions:{'2026-12-15':'a','2026-12-16':'b'},changed:{'2026-12-15':[{id:1}],'2026-12-16':[{id:3},{id:2}]}}:{versions:{'2026-12-16':'b','2026-12-17':'c'},changed:{'2026-12-17':[{id:4}]}}})};
+assert.deepEqual(plain(await readDailyReports(dailyDb,dailyCache,async()=>[])),[{id:3},{id:2},{id:1}]);
+assert.deepEqual(plain(await readDailyReports(dailyDb,dailyCache,async()=>[])),[{id:4},{id:3},{id:2}]);
+assert.deepEqual(plain(await readDailyReports({rpc:async()=>({error:{code:'PGRST202'}})},{current:null},async()=>[{id:2,production_date:'2026-12-16'},{id:1,production_date:'2026-12-15'}])),[{id:2,production_date:'2026-12-16'},{id:1,production_date:'2026-12-15'}]);
+console.log('PASS daily report delta: date ordering, removed day, added day, legacy fallback');
