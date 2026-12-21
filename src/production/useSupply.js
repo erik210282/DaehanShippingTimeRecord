@@ -1,12 +1,13 @@
+import {readSupplySnapshot} from './snapshotDelta.mjs';
 import {useCallback,useEffect,useRef,useState,useMemo} from 'react';
 import {supabase} from '../supabase/client';
 import {subscribeUpdates} from '../realtime';
 import {supplyRows} from './supply.mjs';
 export function useSupply(enabled=true){
  const [data,setData]=useState({schedules:[],materials:[],runs:[],loads:[],wip:[],baselines:[]}),[error,setError]=useState(''),[ready,setReady]=useState(false),[now,setNow]=useState(new Date());
- const live=useRef(false),sequence=useRef(0);
- const refresh=useCallback(async()=>{if(!enabled)return;const n=++sequence.current;const {data:value,error:failure}=await supabase.rpc('production_supply_snapshot');if(failure)throw failure;if(live.current&&n===sequence.current){setData({schedules:[],materials:[],runs:[],loads:[],wip:[],baselines:[],...value});setNow(new Date());setReady(true);setError('');}},[enabled]);
- useEffect(()=>{if(!enabled)return;live.current=true;const update=()=>refresh().catch(e=>live.current&&setError(e.message));update();const off=subscribeUpdates(supabase,'production-supply',['catalog_updates'],update);const timer=setInterval(()=>setNow(new Date()),15000);return()=>{live.current=false;++sequence.current;clearInterval(timer);off();};},[refresh,enabled]);
+ const live=useRef(false),sequence=useRef(0),snapshotCache=useRef(null);
+ const refresh=useCallback(async()=>{if(!enabled)return;const n=++sequence.current;const value=await readSupplySnapshot(supabase,snapshotCache);if(live.current&&n===sequence.current){setData({schedules:[],materials:[],runs:[],loads:[],wip:[],baselines:[],...value});setNow(new Date());setReady(true);setError('');}},[enabled]);
+ useEffect(()=>{if(!enabled)return;live.current=true;const update=()=>refresh().catch(e=>live.current&&setError(e.message));update();const off=subscribeUpdates(supabase,'production-supply',['catalog_updates'],update);const timer=setInterval(()=>setNow(new Date()),15000);return()=>{live.current=false;++sequence.current;snapshotCache.current=null;clearInterval(timer);off();};},[refresh,enabled]);
  const rows=useMemo(()=>supplyRows(data,now),[data,now]);
  return {data,rows,error,setError,ready,refresh};
 }

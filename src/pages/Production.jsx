@@ -1,3 +1,4 @@
+import {readDailyReports} from '../production/snapshotDelta.mjs';
 import {productionReferences} from '../production/referenceCache.mjs';
 import ProductionForceClose from '../production/ProductionForceClose';
 import {localDate,productionDate} from '../production/live.mjs';
@@ -127,13 +128,13 @@ export default function Production({access}) {
 
  const fmt=value=>Number(value||0).toLocaleString('en-US',{maximumFractionDigits:3});
 
- const referenceCache=useRef(null);
+ const referenceCache=useRef(null),reportsCache=useRef(null);
  const needsDaily=['records','summary'].includes(tab);
  const scope=JSON.stringify([access.userId,access.admin,access.memberships]);
  const refresh=useCallback(async()=>{
   if(!allowed)return;const n=++request.current;
   
-  const [reference,reports,balances,consumptions]=await Promise.all([
+  const [reference,reports,balances]=await Promise.all([
    readCatalogVersion(supabase).then(row=>productionReferences(referenceCache,scope,row?.production_reference_version,needsDaily,async()=>{
     const [items,stations,reporters]=await Promise.all([
      allRows(()=>supabase.from('inventory_items').select('id,producto_id,part_number,part_name,description,category,uom,active,packing_type,productos(nombre,descripcion,tipo_empaque_retornable,tipo_empaque_expendable,cantidad_por_caja_retornable,cantidad_por_caja_expendable)').order('part_number').order('id')),
@@ -142,14 +143,24 @@ export default function Production({access}) {
     ]);
     return {items:items.map(i=>({...i,part_name:i.productos?.nombre||i.part_name,description:i.productos?.descripcion??i.description})),stations,reporters};
    },async()=>normalizeRecipes(await allRows(()=>supabase.from('inventory_boms').select(recipeSelect).eq('archived',false).order('id'))))),
-   needsDaily?allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id')):Promise.resolve([]),
-   needsDaily?unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')):Promise.resolve([]),
-   needsDaily?unwrap(supabase.from('production_station_consumptions').select('*')):Promise.resolve([])
+   needsDaily?readDailyReports(supabase,reportsCache,()=>allRows(()=>supabase.from('production_station_reports').select('*').order('production_date',{ascending:false}).order('created_at',{ascending:false}).order('id'))):Promise.resolve([]),
+   needsDaily?unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')):Promise.resolve([])
   ]);
-  if(live.current&&n===request.current){setData({...reference,reports,balances,consumptions});setError('');setLoading(false);}
+  if(live.current&&n===request.current){setData({...reference,reports,balances});setError('');setLoading(false);}
   
  },[allowed,needsDaily,scope]);
- useEffect(()=>{live.current=true;setLoading(true);refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;off();};},[refresh]);
+ useEffect(()=>{live.current=true;setLoading(true);refresh().catch(e=>{if(live.current){setError(e.message);setLoading(false);}});const off=subscribeUpdates(supabase,'production-web',tables,()=>refresh().catch(e=>live.current&&setError(e.message)));return()=>{live.current=false;++request.current;reportsCache.current=null;off();};},[refresh]);
+
+ const [reportConsumption,setReportConsumption]=useState({id:null,rows:[],loading:false,error:''});
+ const postedReviewId=review?.status==='posted'?review.id:null;
+ useEffect(()=>{
+  if(!postedReviewId){setReportConsumption({id:null,rows:[],loading:false,error:''});return;}
+  let active=true;setReportConsumption({id:postedReviewId,rows:[],loading:true,error:''});
+  allRows(()=>supabase.from('production_station_consumptions').select('ingredient_id,area,source,quantity,report_id').eq('report_id',postedReviewId).order('ingredient_id').order('area').order('source'))
+   .then(rows=>{if(active)setReportConsumption({id:postedReviewId,rows,loading:false,error:''});})
+   .catch(e=>{if(active)setReportConsumption({id:postedReviewId,rows:[],loading:false,error:e.message||t('pr_load_error')});});
+  return()=>{active=false;};
+ },[postedReviewId,data.reports,scope,t]);
 
  const reporterName=uid=>data.reporters.find(person=>person.uid===uid)?.nombre||'—';
  const itemFor=r=>data.items.find(i=>i.id===r.item_id),stationFor=r=>data.stations.find(s=>s.code===r.station_code);
@@ -328,7 +339,7 @@ export default function Production({access}) {
 
  const repack=edit&&isRepack(eBom,edit.item_id);
 
- const preview=r=>r.status==='posted'?data.consumptions.filter(c=>c.report_id===r.id):consumptionPreview(withoutSemiPacking(normalizeCapture(r),itemFor(r)),bomFor(r),data.items,profileFor(r));
+ const preview=r=>r.status==='posted'?(reportConsumption.id===r.id?reportConsumption.rows:[]):consumptionPreview(withoutSemiPacking(normalizeCapture(r),itemFor(r)),bomFor(r),data.items,profileFor(r));
 
  const stock=(id,area)=>Number(data.balances.find(b=>b.item_id===id&&b.area===area)?.quantity||0);
 
@@ -341,7 +352,7 @@ export default function Production({access}) {
  const reportTableHead=keys=><><colgroup>{keys.map(key=><col key={key} style={{width:colWidths[key]}}/>)}</colgroup><thead><tr>{keys.map(key=><th key={key}>{uiTitle(t(key,{defaultValue:key==='pr_part_name'?'Part - Name':key}))}</th>)}</tr></thead></>;
  const numeric=(key,label,{min=0,step='1',required=true}={})=><CatalogInput key={key} label={uiTitle(t(label))} placeholder={t(key==='people'?'pr_enter_people':'pr_enter_value',{field:t(label)})} required={required} inputMode={step==='1'?'numeric':'decimal'} type="number" min={min} step={step} value={edit[key]??''} onChange={ev=>setEdit(groupQuantity(edit,{[key]:ev.target.value},data.items))}/>;
 
- const consumptionTable=r=><div className="table-wrap"><table className="table"><thead><tr><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('name'))}</th><th>{uiTitle(t('inv_area'))}</th><th>{uiTitle(t('pr_consume'))}</th><th>{uiTitle(t('inv_unit'))}</th>{r.status!=='posted'&&<th>{uiTitle(t('inv_balance'))}</th>}</tr></thead><tbody>
+ const consumptionTable=r=>r.status==='posted'&&(reportConsumption.id!==r.id||reportConsumption.loading||reportConsumption.error)?<p role={reportConsumption.error?'alert':'status'}>{reportConsumption.error||t('loading')}</p>:<div className="table-wrap"><table className="table"><thead><tr><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('name'))}</th><th>{uiTitle(t('inv_area'))}</th><th>{uiTitle(t('pr_consume'))}</th><th>{uiTitle(t('inv_unit'))}</th>{r.status!=='posted'&&<th>{uiTitle(t('inv_balance'))}</th>}</tr></thead><tbody>
 
   {preview(r).map(c=>{const i=data.items.find(i=>i.id===c.ingredient_id);return <tr key={c.ingredient_id+c.area+c.source}><td>{i?.part_number}</td><td>{i?.part_name}</td><td>{t('inv_area_'+c.area)}</td><td>{fmt(c.quantity)}</td><td>{i?.uom}</td>{r.status!=='posted'&&<td className={stock(c.ingredient_id,c.area)<c.quantity?'production-short':''}>{fmt(stock(c.ingredient_id,c.area))}</td>}</tr>;})}
 
