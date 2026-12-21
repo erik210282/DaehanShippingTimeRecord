@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const file=fs.existsSync('src/production/snapshotDelta.mjs')?'src/production/snapshotDelta.mjs':'production/snapshotDelta.js';
-const {readSnapshotDelta:read,readDailyReports}=vm.runInNewContext(fs.readFileSync(file,'utf8').replaceAll('export ','')+'\n({readSnapshotDelta,readDailyReports})');
+const {readSnapshotDelta:read,readDailyReports,readSupplySnapshot}=vm.runInNewContext(fs.readFileSync(file,'utf8').replaceAll('export ','')+'\n({readSnapshotDelta,readDailyReports,readSupplySnapshot})');
 const cache={current:null}, params={p_from:'2026-12-15',p_to:'2026-12-16'};
 let step=0, calls=[];
 const db={rpc:async(name,args)=>{
@@ -43,3 +43,11 @@ assert.deepEqual(plain(await readDailyReports(dailyDb,dailyCache,async()=>[])),[
 assert.deepEqual(plain(await readDailyReports(dailyDb,dailyCache,async()=>[])),[{id:4},{id:3},{id:2}]);
 assert.deepEqual(plain(await readDailyReports({rpc:async()=>({error:{code:'PGRST202'}})},{current:null},async()=>[{id:2,production_date:'2026-12-16'},{id:1,production_date:'2026-12-15'}])),[{id:2,production_date:'2026-12-16'},{id:1,production_date:'2026-12-15'}]);
 console.log('PASS daily report delta: date ordering, removed day, added day, legacy fallback');
+
+const compactCache={current:null};
+let compactCalls=0;
+const compactDb={rpc:async()=>({data:++compactCalls===1?{versions:{runs_order:'a',loads_order:'b',runs_bucket_1:'c',runs_bucket_2:'d',loads_bucket_3:'e',materials:'f'},changed:{runs_order:['b:1','a:1','a:2'],loads_order:['l:1'],runs_bucket_1:{'a:1':{id:'a',n:1},'a:2':{id:'a',n:2}},runs_bucket_2:{'b:1':{id:'b'}},loads_bucket_3:{'l:1':{id:'l'}},materials:[1]}}:{versions:{runs_order:'g',loads_order:'b',runs_bucket_1:'h',loads_bucket_3:'e',materials:'f'},changed:{runs_order:['a:1'],runs_bucket_1:{'a:1':{id:'a',n:3}}}}})};
+assert.deepEqual(plain(await readSupplySnapshot(compactDb,compactCache)),{materials:[1],runs:[{id:'b'},{id:'a',n:1},{id:'a',n:2}],loads:[{id:'l'}]});
+assert.deepEqual(plain(await readSupplySnapshot(compactDb,compactCache)),{materials:[1],runs:[{id:'a',n:3}],loads:[{id:'l'}]});
+assert.deepEqual(plain(await readSupplySnapshot({rpc:async(name)=>name.endsWith('_delta')?{error:{code:'PGRST202'}}:{data:{runs:[],loads:[]}}},{current:null})),{runs:[],loads:[]});
+console.log('PASS compact supply: ordering, duplicated IDs, changed and deleted buckets, legacy fallback');
