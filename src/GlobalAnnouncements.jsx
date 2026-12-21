@@ -34,7 +34,7 @@ export function useAnnouncementGate(userId) {
     }
     const { data, error: failure } = await supabase.from('global_announcements')
       .select('id,title,body,title_translations,body_translations,audience,target_user_id,starts_at,ends_at')
-      .eq('active', true).order('created_at', { ascending: true });
+      .eq('active', true).or(`audience.eq.all,target_user_id.eq.${userId}`).order('created_at', { ascending: true });
     if (failure) { setError(failure.message); setReady(true); return; }
     const now = Date.now();
     const available = (data || []).filter(a => (a.audience === 'all' || a.target_user_id === userId)
@@ -50,12 +50,14 @@ export function useAnnouncementGate(userId) {
   }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
     load();
+    const visibleLoad = () => { if (document.visibilityState === 'visible') load(); };
     const channel = supabase.channel(`global-announcements-${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'global_announcements' }, load).subscribe();
-    const onFocus = () => { if (document.visibilityState === 'visible') load(); };
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'global_announcements' }, visibleLoad).subscribe();
+    const onFocus = visibleLoad;
     document.addEventListener('visibilitychange', onFocus);
-    const timer = window.setInterval(load, 60000);
+    const timer = window.setInterval(visibleLoad, 60000);
     return () => { supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(timer); };
   }, [load, userId]);
 
