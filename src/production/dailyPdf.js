@@ -4,9 +4,9 @@ import {dailyPrintCss,dailySheet} from './dailyPrint.mjs';
 const WIDTH=1122, HEIGHT=794, MAX_SINGLE_PAGE=980;
 const paginationCss=`
 .daily-sheet{height:auto;min-height:794px}
-.daily-right-notes{height:auto;min-height:526px}
+.daily-right-notes{height:auto;min-height:110px}
 .daily-compact .daily-head{height:60px}
-.daily-compact .daily-products{height:auto;min-height:180px}
+.daily-compact .daily-products{height:auto;min-height:0}
 .daily-compact .daily-products td,.daily-compact .daily-products th{padding:3px}
 .daily-compact .daily-right-notes{min-height:0}
 .daily-compact .daily-right-notes p{padding:4px 8px}
@@ -26,6 +26,18 @@ function measuredHeight(sheet){
  const top=sheet.getBoundingClientRect().top;
  const bottom=Math.max(0,...Array.from(sheet.querySelectorAll('td,th,p,.daily-legend,.daily-right-notes,.daily-footer,.flow-section,.flow-identity,.flow-text,.flow-footer'),el=>el.getBoundingClientRect().bottom-top));
  return Math.max(HEIGHT,Math.ceil(Math.max(sheet.scrollHeight,bottom+24)));
+}
+
+function fitShortLabels(sheet){
+ for(const node of sheet.querySelectorAll('.daily-product-name,.daily-operators')){
+  const oneLine=node.classList.contains('daily-operators');
+  const win=node.ownerDocument.defaultView;
+  let size=parseFloat(win.getComputedStyle(node).fontSize)||11;
+  const tooLong=()=>oneLine?node.scrollWidth>node.clientWidth+1:node.scrollHeight>parseFloat(win.getComputedStyle(node).lineHeight)*2+1;
+  while(size>8&&tooLong()){size-=0.5;node.style.fontSize=size+'px';}
+  // Never omit a name: exceptional text longer than the available space wraps instead.
+  if(oneLine&&tooLong()){node.style.whiteSpace='normal';node.style.overflowWrap='anywhere';}
+ }
 }
 
 function compact(sheet,model){
@@ -141,7 +153,7 @@ export async function createDailyPdf(model,people,{save=true}={}){
   try{
    const doc=frame.contentDocument;doc.open();doc.write('<!doctype html><html lang="en"><meta charset="utf-8"><style>'+dailyPrintCss+paginationCss+'</style><body>'+dailySheet(current,people,logo)+'</body></html>');doc.close();
    await doc.fonts.ready;
-   const sheet=doc.querySelector('.daily-sheet');await Promise.all([...sheet.querySelectorAll('img')].map(img=>img.decode()));
+   const sheet=doc.querySelector('.daily-sheet');await Promise.all([...sheet.querySelectorAll('img')].map(img=>img.decode()));fitShortLabels(sheet);
    // Prefer the established one-page form. Compact only when the normal form is oversized.
    if(measuredHeight(sheet)>MAX_SINGLE_PAGE)compact(sheet,current);
    const pages=measuredHeight(sheet)<=MAX_SINGLE_PAGE?[sheet]:continuationPages(sheet,current);

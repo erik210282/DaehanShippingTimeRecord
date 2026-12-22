@@ -6,3 +6,24 @@ export function validateExtra(report){const rows=report.break_work||[];return !A
 export function stationLabel(row,stations=[]){const station=stations.find(s=>s.code===row.station_code);return [row.station_code,station?.name].filter(Boolean).join(' · ');}
 export function dailySignature(row){const events=(row.downtime_events||[]).map(e=>[e.type,e.code_id||e.code||'',e.start_time||e.start_at||'',e.end_time||e.end_at||'',Number(e.minutes),e.note||'']).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));return JSON.stringify([row.station_code,row.production_date,String(row.start_time||'').slice(0,5),String(row.end_time||'').slice(0,5),!!row.ends_next_day,Number(row.people),row.staff_names||'',row.turns??null,row.report_mode,events,row.break_work||[]]);}
 export function splitDailyContext(context){const groups=new Map();for(const row of context.reports||[]){const key=dailySignature(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}return [...groups.values()].map(reports=>({...context,reports}));}
+
+export const isFormingStation=station=>String(station?.machine_type||'').trim().toLowerCase()==='forming';
+export const blankRawLot=()=>({part_number:'',lot_number:'',quantity:''});
+export function validateRawLots(report,station){
+ const lots=report.raw_material_lots??[];
+ if(!Array.isArray(lots)||lots.length>80||(!isFormingStation(station)&&lots.length))return 'dx_lots_invalid';
+ return lots.some(row=>!row||!String(row.part_number??'').trim()||String(row.part_number).trim().length>120||!String(row.lot_number??'').trim()||String(row.lot_number).trim().length>120||!/^\d{1,12}(?:\.\d{1,6})?$/.test(String(row.quantity??''))||Number(row.quantity)<=0)?'dx_lots_invalid':null;
+}
+export function combinedRawLots(rows){
+ const result=[],seen=new Map();
+ // Keep repeated entries in a single report, but not duplicate copies on sibling products.
+ for(const row of rows){
+  const occurrences=new Map();
+  for(const lot of (Array.isArray(row.raw_material_lots)?row.raw_material_lots:[])){
+   const key=JSON.stringify([String(lot.part_number).trim(),String(lot.lot_number).trim(),Number(lot.quantity)]);
+   const n=(occurrences.get(key)||0)+1;occurrences.set(key,n);
+   if(n>(seen.get(key)||0)){seen.set(key,n);result.push(lot);}
+  }
+ }
+ return result;
+}

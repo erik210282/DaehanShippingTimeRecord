@@ -10,7 +10,7 @@ import {allRows} from '../dataExport.mjs';
 import {userCsvTable} from '../businessCsv.mjs';
 import KpiTracker from '../production/KpiTracker';
 import {ProductionPackingDetails,ProductionExtraWork} from '../components/ProductionDailyDetails';
-import {stationLabel,packingRows} from '../production/dailyDetails.mjs';
+import {stationLabel,packingRows,isFormingStation,blankRawLot} from '../production/dailyDetails.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
 import '../production/reportLayout.css';
 import {exportWorkbook,registerReportTools} from '../production/reportTools.mjs';
@@ -83,7 +83,7 @@ const unwrap=async q=>{const {data,error}=await q;if(error)throw error;return da
 const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 
 registerReportClock(i18n);
-const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'production',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:null,catalog_packing:false});
+const blank=()=>({...dailyReportClock(),id:crypto.randomUUID(),station_code:'',raw_material_lots:[],item_id:'',start_time:'',ends_next_day:false,machine_minutes:'',downtime_minutes:'0',downtime_reason:'',break_count:'0',break_minutes:'0',people:'',machine_quantity:'',scrap_quantity:'0',rework_quantity:'0',packaging_type:'',full_boxes:'',pallets:'0',pieces_per_box:0,turns:'',report_mode:'production',note:'',staff_names:'',status:'draft',downtime_events:[],rework_completed:null,catalog_packing:false});
 
 const productionModalStyle={
 
@@ -420,7 +420,7 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,turns:'',carryover_quantity:null,products:undefined,item_id:'',live_run_id:null,shift_session_id:'',machine_session_id:undefined};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,raw_material_lots:[],turns:'',carryover_quantity:null,products:undefined,item_id:'',live_run_id:null,shift_session_id:'',machine_session_id:undefined};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
    <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>dailyProductOptions(edit,supply.data.runs,workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 
@@ -432,7 +432,7 @@ export default function Production({access}) {
 
   <section className="production-section"><h3>{uiTitle(t('pr_shift_section'))}</h3><div className="production-form-grid production-form-grid-four">
 
-   <CatalogInput readOnly={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pl_start_date'))} required type="date" value={edit.start_calendar_date||edit.production_date} onChange={ev=>setEdit(changeDailyShared(edit,{start_calendar_date:ev.target.value}))}/>
+   <CatalogInput hint={t('dx_date_hint')} readOnly={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pl_start_date'))} required type="date" value={edit.start_calendar_date||edit.production_date} onChange={ev=>setEdit(changeDailyShared(edit,{start_calendar_date:ev.target.value}))}/>
 
    <ProductionClockInput disabled={!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_start'))} value={edit.start_time} onChange={start_time=>setEdit(changeDailyShared(edit,{start_time}))}/>
 
@@ -442,7 +442,7 @@ export default function Production({access}) {
 
    {isTurntable(stationFor(edit))&&numeric('turns','pr_turns')}
 
-  </div><ProductionStaffNames report={edit} onChange={report=>setEdit(changeDailyShared(edit,{staff_names:report.staff_names}))}/><p className="inv-muted">{t('pr_time_format')}</p></section>
+  </div><ProductionStaffNames report={edit} onChange={report=>setEdit(changeDailyShared(edit,{staff_names:report.staff_names}))}/></section>
 
   {dailyProducts(edit).length>1&&<CatalogSelect multi label={uiTitle(t('pl_downtime_product'))} value={affectedIds(edit,dailyProducts(edit))} onChange={downtime_item_ids=>setEdit({...edit,downtime_item_ids})} options={dailyProducts(edit).map(r=>({value:r.item_id,label:partLabel(itemFor(r))}))}/>}<ProductionDowntimes disabled={dailyProducts(edit).length>1&&!affectedIds(edit,dailyProducts(edit)).length} report={{...edit,downtime_events:selectedDowntime(edit,dailyProducts(edit))}} captured={captured} onChange={report=>setEdit(applySelectedDowntime(edit,report.downtime_events,dailyProducts(edit)))}/><ProductionExtraWork report={edit} onChange={report=>setEdit(changeDailyShared(edit,{break_work:report.break_work}))}/>
 
@@ -471,6 +471,14 @@ export default function Production({access}) {
 
   </section>}
 
+
+  {isFormingStation(stationFor(edit))&&<section className="production-section"><h3>{uiTitle(t('dx_lots_title'))}</h3>
+   {(edit.raw_material_lots||[]).map((lot,index)=><div key={index} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,alignItems:'end',marginBottom:10}}>
+    {['part_number','lot_number','quantity'].map((key,i)=><CatalogInput key={key} label={uiTitle(t(['dx_lots_part','dx_lots_number','dx_lots_qty'][i]))} value={lot[key]??''} maxLength={key==='quantity'?19:120} inputMode={key==='quantity'?'decimal':'text'} onChange={ev=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,[key]:key==='quantity'?ev.target.value.replace(',','.'):ev.target.value}:r)}))}/>)}
+    <button type="button" className="production-omit-control" aria-label={t('dx_lots_remove')} title={t('dx_lots_remove')} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.filter((_,j)=>j!==index)}))}>×</button>
+   </div>)}
+   <BtnPrimary intent="create" type="button" disabled={busy||(edit.raw_material_lots||[]).length>=80} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:[...(current.raw_material_lots||[]),blankRawLot()]}))}>+ {t('dx_lots_add')}</BtnPrimary>
+  </section>}
   <section className="production-section production-calculated"><h3>{uiTitle(t('pr_hours'))}</h3><div className="production-metrics">{[['pr_total_hours',metrics.elapsed/60],['pr_total_downtime',metrics.totalDowntime],['pr_machine_minutes',metrics.machine],['pr_labor_hours',metrics.laborHours]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{Number.isFinite(value)?fmt(value):'—'}</strong></div>)}</div></section>
 
   <details className="production-section production-consumption"><summary>{t('pr_consumption_preview')}</summary>{consumptionTable({...edit,bom_id:eBom?.id,pieces_per_box:eProfile?.pieces_per_box||0})}</details>
@@ -481,7 +489,7 @@ export default function Production({access}) {
 
   <footer className="catalog-actions production-dialog-actions">
 
-   <BtnSecondary intent="confirm" disabled={busy} type="submit">{t('pr_save_draft')}</BtnSecondary>
+   <BtnSecondary intent="warning" disabled={busy} type="submit">{t('pr_save_draft')}</BtnSecondary>
 
    <BtnPrimary intent="confirm" disabled={busy||!eBom} type="button" onClick={()=>{if(form.current.reportValidity())action('submit',edit);}}>{t('pr_submit')}</BtnPrimary>
 
@@ -503,6 +511,7 @@ export default function Production({access}) {
 
   <p>{t('pr_reporter')}: {reporterName(review.created_by)}</p><p>{t('pr_start')}: {review.start_time} · {t('pr_end')}: {review.end_time}{review.ends_next_day?' (+1)':''}</p>
 
+  {!!review.raw_material_lots?.length&&<section className="production-section"><h3>{t('dx_lots_title')}</h3>{review.raw_material_lots.map((lot,i)=><p key={i}>{lot.part_number} · {lot.lot_number} · {lot.quantity}</p>)}</section>}
   <p>{t('pr_packing_type')}: {packingName(review)||'—'} · {t('pr_pallets')}: {review.pallets} · {t('pr_turns')}: {review.turns??'—'}</p>
 
   <section className="production-section"><h3>{uiTitle(t('pr_downtime_section'))}</h3>{reportDowntimes(review).length?<ul>{reportDowntimes(review).map((d,k)=><li key={k}>{codeLabel(d,t)}{d.start_time&&d.end_time?' · '+d.start_time+' — '+d.end_time:''} · {fmt(d.minutes)} min{d.note?' · '+d.note:''}</li>)}</ul>:<p>{t('pr_downtime_empty')}</p>}</section>{review.staff_names&&<p>{t('pr_staff_names')}: {review.staff_names}</p>}<p>{t('inv_notes')}: {review.note||'—'}</p>

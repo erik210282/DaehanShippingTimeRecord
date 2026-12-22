@@ -1,4 +1,14 @@
 const words={
+ "pr_save_draft": ["Guardar Borrador", "Save Draft", "초안 저장"],
+ "dx_lots_title": ["Lotes De Materia Prima", "Raw Material Lot Number", "원자재 로트 번호"],
+ "dx_lots_add": ["Agregar Lote", "Add Lot", "로트 추가"],
+ "dx_lots_part": ["Número De Parte", "Part Number", "부품 번호"],
+ "dx_lots_number": ["Número De Lote", "Lot Number", "로트 번호"],
+ "dx_lots_qty": ["Cantidad", "Quantity", "수량"],
+ "dx_lots_remove": ["Eliminar Lote", "Remove Lot", "로트 삭제"],
+ "dx_lots_invalid": ["Revisa el número de parte, lote y cantidad positiva de materia prima.", "Enter a valid part number, lot number and positive raw material quantity.", "원자재 부품 번호, 로트 번호 및 양수 수량을 확인하세요."],
+ "dx_date_hint": ["Usa fecha AAAA-MM-DD.", "Use YYYY-MM-DD dates.", "날짜는 YYYY-MM-DD 형식으로 입력하세요."],
+
  "dx_carryover": ["Piezas sin empacar de turnos anteriores", "Unpacked pieces from previous shifts", "이전 교대 미포장 수량"],
  "dx_carryover_used": ["Remanente usado en cajas", "Carryover used in boxes", "박스에 사용한 이월 수량"],
  "dx_carryover_changed": ["El saldo de piezas sin empacar cambió o es insuficiente. Devuelve el reporte a borrador y ajusta el remanente antes de confirmarlo.", "The unpacked balance changed or is insufficient. Return the report to draft and adjust the carryover before confirming it.", "미포장 잔량이 변경되었거나 부족합니다. 보고서를 초안으로 돌린 후 이월 수량을 조정하세요."],

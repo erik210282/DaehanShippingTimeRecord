@@ -1,4 +1,4 @@
-import {packingRows,packingTotals,extraWork,validateExtra} from './dailyDetails.mjs';
+import {packingRows,packingTotals,extraWork,validateExtra,validateRawLots} from './dailyDetails.mjs';
 
 export const blankIngredient=()=>({ingredient_id:'',quantity_per_unit:'',waste:'0'});
 export const blankPackingLine=()=>({ingredient_id:'',quantity:'',basis:'box',waste:'0'});
@@ -64,6 +64,7 @@ export function validateReport(r,{station,bom,profile,forSubmit=true}={}) {
  const carryover=Number(r.carryover_quantity||0);
  if(!Number.isSafeInteger(carryover)||carryover<0||carryover>2147483647)return 'pr_quantity_invalid';
  const extraError=validateExtra(r);if(extraError)return extraError;
+ const lotError=validateRawLots(r,station);if(lotError)return lotError;
  if(r.packing_breakdown?.length){const rows=r.packing_breakdown,available=bom?.inventory_bom_packaging||[];if(rows.length>10||new Set(rows.map(p=>p.packaging_type)).size!==rows.length||rows.some(p=>Number(p.full_boxes)>0&&!available.some(x=>x.packaging_type===p.packaging_type)||p.full_boxes===''||!Number.isInteger(Number(p.full_boxes))||Number(p.full_boxes)<0))return 'dx_packing_invalid';}
  if(!station?.active)return 'pr_station_required';
  if(!r.item_id)return 'pr_item_required';
