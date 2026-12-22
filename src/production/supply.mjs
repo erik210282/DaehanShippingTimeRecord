@@ -137,3 +137,13 @@ export function changeDailyStation(current,stationCode,{locked=false,blank,runs=
  const next={...blank(),station_code:stationCode,group_id:newId()};
  return autoDailySession(next,runs,reports,newId)||selectProducts(next,configured,newId);
 }
+
+// Use assigned station inputs for raw-lot capture; retain a historical selection
+// if its material has since been removed or deactivated in the catalog.
+export function lotPartOptions(data,stations,items,stationCode,savedPart=''){
+ const ids=new Set(stationRawIds(data,stations,items,stationCode));
+ const options=new Map();
+ for(const item of items)if(ids.has(item.id)&&item.part_number)options.set(item.part_number,{value:item.part_number,label:partLabel(item)});
+ if(savedPart&&!options.has(savedPart))options.set(savedPart,{value:savedPart,label:savedPart});
+ return [...options.values()].sort((a,b)=>a.label.localeCompare(b.label));
+}

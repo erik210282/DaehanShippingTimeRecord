@@ -1,6 +1,7 @@
 const words={
  "pr_save_draft": ["Guardar Borrador", "Save Draft", "초안 저장"],
  "dx_lots_title": ["Lotes De Materia Prima", "Raw Material Lot Number", "원자재 로트 번호"],
+ "dx_lots_no_materials": ["Esta estación no tiene materiales asignados. Configúralos en Catálogos → Estaciones de trabajo.", "No materials are assigned to this workstation. Configure them in Catalogs → Workstations.", "이 작업대에 배정된 자재가 없습니다. 카탈로그 → 작업대에서 설정하세요."],
  "dx_lots_add": ["Agregar Lote", "Add Lot", "로트 추가"],
  "dx_lots_part": ["Número De Parte", "Part Number", "부품 번호"],
  "dx_lots_number": ["Número De Lote", "Lot Number", "로트 번호"],

@@ -5,7 +5,7 @@ import {normalizeCapture,downtimeSchedule} from '../src/production/capture.mjs';
 import {progressCapture,dashboardTable} from '../src/production/progress.mjs';
 import {changeDailyShared,selectLiveProducts,groupedReportRows} from '../src/production/multi.mjs';
 import {liveSubmission} from '../src/production/liveEditor.mjs';
-import {autoDailySession,changeDailyStation} from '../src/production/supply.mjs';
+import {autoDailySession,changeDailyStation,lotPartOptions} from '../src/production/supply.mjs';
 const start=localStart('2026-12-16','22:00'),end=localStart('2026-12-17','02:00');
 assert.equal(productionDate(end),'2026-12-16');
 assert.equal(productionDate(localStart('2026-12-17','04:00')),'2026-12-17');
@@ -58,3 +58,11 @@ for(const machine_type of ['Forming','Assembly','Foaming / Turntable','Trim / Pr
 assert.equal(validateRawLots({raw_material_lots:[]},{machine_type:'Assembly'}),null);
 assert.equal(validateRawLots({raw_material_lots:[{...trace.raw_material_lots[0],quantity:'0'}]},{machine_type:'Assembly'}),'dx_lots_invalid');
 console.log('Optional lot capture for all workstation types: OK');
+
+const materials=[{id:'a',part_number:'RAW-A',part_name:'Carpet',category:'RAW',active:true},{id:'b',part_number:'SEMI-B',category:'SEMI',active:true},{id:'c',part_number:'RAW-C',category:'RAW',active:false},{id:'d',part_number:'RAW-D',category:'RAW',active:true},{id:'e',part_number:'FG-E',category:'FG',active:true}];
+const stations=[{code:'X',raw_material_ids:['a','b','c','e']},{code:'Y',raw_material_ids:['d']},{code:'Z',raw_material_ids:[]}];
+assert.deepEqual(lotPartOptions({},stations,materials,'X').map(o=>o.value),['RAW-A','SEMI-B']);
+assert.deepEqual(lotPartOptions({},stations,materials,'Y').map(o=>o.value),['RAW-D']);
+assert.deepEqual(lotPartOptions({},stations,materials,'Z'),[]);
+assert.ok(lotPartOptions({},stations,materials,'X','OLD-PART').some(o=>o.value==='OLD-PART'));
+console.log('Lot part selector uses assigned active inputs and preserves historic values: OK');

@@ -18,7 +18,7 @@ import {stationTypeOptions,workstationProductIds} from '../production/workstatio
 import DailyPrintDialog from '../production/DailyPrintDialog';
 import {codeLabel} from '../production/downtimeCodes.mjs';
 import {affectedIds,selectedDowntime,applySelectedDowntime} from '../production/downtimeSelection.mjs';
-import {partLabel} from '../production/supply.mjs';
+import {partLabel,lotPartOptions} from '../production/supply.mjs';
 import ProductionRework from '../production/ProductionRework';
 import {SectionPermission,useRoleAccess} from '../RoleAccess';
 import ProductionParameters from '../production/ProductionParameters';
@@ -163,6 +163,7 @@ export default function Production({access}) {
  },[postedReviewId,data.reports,scope,t]);
 
  const reporterName=uid=>data.reporters.find(person=>person.uid===uid)?.nombre||'—';
+ const lotMaterials=lotPartOptions(supply.data,data.stations,data.items,edit?.station_code);
  const itemFor=r=>data.items.find(i=>i.id===r.item_id),stationFor=r=>data.stations.find(s=>s.code===r.station_code);
  const captureWithCarryover=(r,bom)=>withoutSemiPacking({...normalizeCapture(r),carryover_quantity:dailyCarryover(r,itemFor(r),bom,data.reports)},itemFor(r));
 
@@ -474,10 +475,12 @@ export default function Production({access}) {
 
   {!!edit.station_code&&<section className="production-section"><h3>{uiTitle(t('dx_lots_title'))}</h3>
    {(edit.raw_material_lots||[]).map((lot,index)=><div key={index} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,alignItems:'end',marginBottom:10}}>
-    {['part_number','lot_number','quantity'].map((key,i)=><CatalogInput key={key} label={uiTitle(t(['dx_lots_part','dx_lots_number','dx_lots_qty'][i]))} value={lot[key]??''} maxLength={key==='quantity'?19:120} inputMode={key==='quantity'?'decimal':'text'} onChange={ev=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,[key]:key==='quantity'?ev.target.value.replace(',','.'):ev.target.value}:r)}))}/>)}
+    <CatalogSelect label={uiTitle(t('dx_lots_part'))} disabled={busy} value={lot.part_number||''} options={lotPartOptions(supply.data,data.stations,data.items,edit.station_code,lot.part_number)} onChange={part_number=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,part_number}:r)}))}/>
+    {['lot_number','quantity'].map((key,i)=><CatalogInput key={key} label={uiTitle(t(['dx_lots_number','dx_lots_qty'][i]))} value={lot[key]??''} maxLength={key==='quantity'?19:120} inputMode={key==='quantity'?'decimal':'text'} onChange={ev=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,[key]:key==='quantity'?ev.target.value.replace(',','.'):ev.target.value}:r)}))}/>)}
     <BtnDanger preserveLabel intent="danger" type="button" className="production-omit-control" aria-label={t('dx_lots_remove')} title={t('dx_lots_remove')} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.filter((_,j)=>j!==index)}))}>×</BtnDanger>
    </div>)}
-   <BtnPrimary intent="create" type="button" disabled={busy||(edit.raw_material_lots||[]).length>=80} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:[...(current.raw_material_lots||[]),blankRawLot()]}))}>+ {t('dx_lots_add')}</BtnPrimary>
+   {!lotMaterials.length&&<p className="inv-muted">{t('dx_lots_no_materials')}</p>}
+   <BtnPrimary intent="create" type="button" disabled={busy||!lotMaterials.length||(edit.raw_material_lots||[]).length>=80} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:[...(current.raw_material_lots||[]),{...blankRawLot(),part_number:lotMaterials.length===1?lotMaterials[0].value:''}]}))}>+ {t('dx_lots_add')}</BtnPrimary>
   </section>}
   <section className="production-section production-calculated"><h3>{uiTitle(t('pr_hours'))}</h3><div className="production-metrics">{[['pr_total_hours',metrics.elapsed/60],['pr_total_downtime',metrics.totalDowntime],['pr_machine_minutes',metrics.machine],['pr_labor_hours',metrics.laborHours]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{Number.isFinite(value)?fmt(value):'—'}</strong></div>)}</div></section>
 
