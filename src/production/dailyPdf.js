@@ -129,9 +129,8 @@ function continuationPages(original,model){
  const bottom=original.querySelector('.daily-bottom');
  addTable('[2] Working time',bottom?.children[0]?.querySelector('table'));
  addTable('[3] Downtime analysis (time in minutes)',original.querySelector('.daily-downtime'));
- const workTables=bottom?.children[2]?.querySelectorAll('table');
- addTable('[4] Working time',workTables?.[0]);
- addTable('Raw Material Lot Number',workTables?.[1]);
+ addTable('[4] Working time',original.querySelector('.daily-shift-time'));
+ addTable('Raw Material Lot Number',original.querySelector('.daily-lots'));
  const notes=original.querySelector('.daily-right-notes');
  addText('Downtime description',notes?.querySelector('.daily-formula')?.textContent);
  for(const note of notes?.querySelectorAll('p')||[])addText('Downtime description',note.textContent);
