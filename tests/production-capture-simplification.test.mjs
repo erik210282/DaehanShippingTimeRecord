@@ -5,7 +5,7 @@ import {normalizeCapture,downtimeSchedule} from '../src/production/capture.mjs';
 import {progressCapture,dashboardTable} from '../src/production/progress.mjs';
 import {changeDailyShared,selectLiveProducts,groupedReportRows} from '../src/production/multi.mjs';
 import {liveSubmission} from '../src/production/liveEditor.mjs';
-import {autoDailySession} from '../src/production/supply.mjs';
+import {autoDailySession,changeDailyStation} from '../src/production/supply.mjs';
 const start=localStart('2026-12-16','22:00'),end=localStart('2026-12-17','02:00');
 assert.equal(productionDate(end),'2026-12-16');
 assert.equal(productionDate(localStart('2026-12-17','04:00')),'2026-12-17');
@@ -39,3 +39,15 @@ assert.equal(liveSubmission(selectLiveProducts(base,[],()=> 'uuid'),new Date(loc
 assert.equal(groupedReportRows([2,3,4].map(i=>({item_id:String(i),part_number:'BT05CA100A0FCL'+i}))).length,1);
 assert.equal(autoDailySession({station_code:'A'},[],[],()=> 'uuid'),null);
 console.log('Production capture, overnight dates, fixed breaks, omission and report range: OK');
+
+// A new report may auto-load a saved draft without locking the station selector.
+let sequence=0;const nextId=()=> 'id-'+(++sequence);
+const fresh=()=>({id:nextId(),station_code:'',item_id:'',people:'',raw_material_lots:[],downtime_events:[],machine_quantity:''});
+const running=[{id:'run-a',session_id:'session-a',station_code:'A',item_id:'a',started_at:'2020-01-01T06:00:00Z',latest_at:'2020-01-01T08:00:00Z',latest_quantity:50},{id:'run-c',session_id:'session-c',station_code:'C',item_id:'c',started_at:'2020-01-01T06:00:00Z'}];
+const drafts=[{id:'old-draft',created_at:'2020-01-01',station_code:'A',item_id:'a',live_run_id:'run-a',status:'draft',people:3,raw_material_lots:[{part_number:'old',lot_number:'lot',quantity:1}],machine_quantity:50}];
+const options={blank:fresh,runs:running,reports:drafts,newId:nextId};
+const a=changeDailyStation(fresh(),'A',options);assert.equal(a.id,'old-draft');assert.equal(a.live_run_id,'run-a');
+const b=changeDailyStation(a,'B',{...options,configured:['b']});assert.equal(b.station_code,'B');assert.equal(b.item_id,'b');assert.notEqual(b.id,a.id);assert.equal(b.created_at,undefined);assert.equal(b.shift_session_id,undefined);assert.equal(b.capture_group_id,undefined);assert.equal(b.live_run_id,null);assert.equal(b.people,'');assert.deepEqual(b.raw_material_lots,[]);assert.equal(b.machine_quantity,'');
+const c=changeDailyStation(b,'C',options);assert.equal(c.live_run_id,'run-c');assert.equal(c.station_code,'C');assert.equal(c.item_id,'c');assert.notEqual(c.id,b.id);
+assert.equal(changeDailyStation(a,'B',{...options,locked:true}),a);assert.equal(changeDailyStation(c,'C',options),c);
+console.log('New daily report station switching and existing-report protection: OK');

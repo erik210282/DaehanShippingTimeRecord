@@ -26,7 +26,7 @@ import {groupedReportRows,groupQuantity,dailyProducts,dailyProductOptions,select
 
 import ProductionSupply,{ProductionSupplyAlerts} from '../production/ProductionSupply';
 import {useSupply} from '../production/useSupply';
-import {autoDailySession,workstationOptions} from '../production/supply.mjs';
+import {changeDailyStation,workstationOptions} from '../production/supply.mjs';
 import {registerSupply} from '../production/supplyTranslations';
 import ProductionLive from '../production/ProductionLive';
 
@@ -120,7 +120,7 @@ export default function Production({access}) {
  const setFrom=from=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],from}}));
  const setTo=to=>setDateFilters(previous=>({...previous,[tab]:{...previous[tab],to}}));
 
- const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(10),[edit,setEdit]=useState(null),[review,setReview]=useState(null);
+ const [page,setPage]=useState(1),[pageSize,setPageSize]=useState(10),[edit,setEdit]=useState(null),[dailyStationLocked,setDailyStationLocked]=useState(false),[review,setReview]=useState(null);
 
  const [dailyChoice,setDailyChoice]=useState(null),[confirming,setConfirming]=useState(false),[printReport,setPrintReport]=useState(null);
 
@@ -176,7 +176,7 @@ export default function Production({access}) {
 
  const editable=r=>r.status==='draft';
  const reviewState=machineReviewState(review,data.reports,supply.data.runs);
- const completeReport=r=>{setReview(null);setError('');const capture={...openCapture(r,data.reports,supply.data.runs),turns:r.turns??'',packaging_type:r.packaging_type||'',downtime_events:reportDowntimes(r,{forEdit:true})};const missing=dailyMissing(capture,data.reports,supply.data.runs,workstationProductIds(stationFor(r),data.items,['FG','SEMI'],[]));if(missing.length)setDailyChoice({capture,missing});else setEdit(capture);};
+ const completeReport=r=>{setDailyStationLocked(true);setReview(null);setError('');const capture={...openCapture(r,data.reports,supply.data.runs),turns:r.turns??'',packaging_type:r.packaging_type||'',downtime_events:reportDowntimes(r,{forEdit:true})};const missing=dailyMissing(capture,data.reports,supply.data.runs,workstationProductIds(stationFor(r),data.items,['FG','SEMI'],[]));if(missing.length)setDailyChoice({capture,missing});else setEdit(capture);};
 
  const filtered=useMemo(()=>data.reports.filter(r=>{
 
@@ -387,7 +387,7 @@ export default function Production({access}) {
 
     {(tab==='summary'||supervisor)&&<><BtnSecondary intent="neutral" data-report-action="clear" onClick={()=>{setFilter('');setStationFilter('');setMachineType('');setStatusFilter('');setDateFilters(previous=>({...previous,[tab]:{}}));}}>{t('clear_filters')}</BtnSecondary>
 
-    <BtnSecondary intent="neutral" data-report-action="export" onClick={()=>exportCsv(true)}>{t('rt_excel')}</BtnSecondary></>}<BtnPrimary intent="create" disabled={busy||loading} onClick={()=>{setError('');setEdit({...blank(),group_id:crypto.randomUUID()});}}>➕ {t('pr_new_report')}</BtnPrimary>
+    <BtnSecondary intent="neutral" data-report-action="export" onClick={()=>exportCsv(true)}>{t('rt_excel')}</BtnSecondary></>}<BtnPrimary intent="create" disabled={busy||loading} onClick={()=>{setError('');setDailyStationLocked(false);setEdit({...blank(),group_id:crypto.randomUUID()});}}>➕ {t('pr_new_report')}</BtnPrimary>
 
     
 
@@ -420,7 +420,7 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={!!edit.created_at||!!edit.shift_session_id||!!edit.live_run_id} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>{if(current.station_code===station_code)return current;const next={...current,station_code,raw_material_lots:[],turns:'',carryover_quantity:null,products:undefined,item_id:'',live_run_id:null,shift_session_id:'',machine_session_id:undefined};return current.created_at?next:autoDailySession(next,supply.data.runs,data.reports,()=>crypto.randomUUID())||selectProducts(next,workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),()=>crypto.randomUUID());})} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={busy||dailyStationLocked} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>changeDailyStation(current,station_code,{locked:dailyStationLocked,blank,runs:supply.data.runs,reports:data.reports,configured:workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),newId:()=>crypto.randomUUID()}))} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
    <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>dailyProductOptions(edit,supply.data.runs,workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 

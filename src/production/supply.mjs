@@ -1,3 +1,4 @@
+import {selectProducts} from './multi.mjs';
 import {productionDate} from './live.mjs';
 import {localDate} from './live.mjs';
 
@@ -127,4 +128,12 @@ export function autoDailySession(edit,runs,reports,newId){
  const open=runs.filter(r=>r.station_code===edit.station_code&&!r.closed_at&&!r.deleted_at&&new Date(r.started_at)<=new Date());
  const sessions=[...new Set(open.map(r=>r.session_id||r.id))];if(sessions.length!==1)return null;
  return shiftCapture(edit,sessions[0],runs,newId,reports);
+}
+
+// Selecting another workstation in a new capture must not carry over the previous
+// session, saved draft ID, staff, production figures, materials or downtime.
+export function changeDailyStation(current,stationCode,{locked=false,blank,runs=[],reports=[],configured=[],newId}){
+ if(locked||current.station_code===stationCode)return current;
+ const next={...blank(),station_code:stationCode,group_id:newId()};
+ return autoDailySession(next,runs,reports,newId)||selectProducts(next,configured,newId);
 }
