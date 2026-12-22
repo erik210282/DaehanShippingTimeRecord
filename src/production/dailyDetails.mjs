@@ -11,7 +11,7 @@ export const isFormingStation=station=>String(station?.machine_type||'').trim().
 export const blankRawLot=()=>({part_number:'',lot_number:'',quantity:''});
 export function validateRawLots(report,station){
  const lots=report.raw_material_lots??[];
- if(!Array.isArray(lots)||lots.length>80||(!isFormingStation(station)&&lots.length))return 'dx_lots_invalid';
+ if(!Array.isArray(lots)||lots.length>80)return 'dx_lots_invalid';
  return lots.some(row=>!row||!String(row.part_number??'').trim()||String(row.part_number).trim().length>120||!String(row.lot_number??'').trim()||String(row.lot_number).trim().length>120||!/^\d{1,12}(?:\.\d{1,6})?$/.test(String(row.quantity??''))||Number(row.quantity)<=0)?'dx_lots_invalid':null;
 }
 export function combinedRawLots(rows){

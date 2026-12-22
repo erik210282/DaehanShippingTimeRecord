@@ -10,7 +10,7 @@ import {allRows} from '../dataExport.mjs';
 import {userCsvTable} from '../businessCsv.mjs';
 import KpiTracker from '../production/KpiTracker';
 import {ProductionPackingDetails,ProductionExtraWork} from '../components/ProductionDailyDetails';
-import {stationLabel,packingRows,isFormingStation,blankRawLot} from '../production/dailyDetails.mjs';
+import {stationLabel,packingRows,blankRawLot} from '../production/dailyDetails.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
 import '../production/reportLayout.css';
 import {exportWorkbook,registerReportTools} from '../production/reportTools.mjs';
@@ -472,7 +472,7 @@ export default function Production({access}) {
   </section>}
 
 
-  {isFormingStation(stationFor(edit))&&<section className="production-section"><h3>{uiTitle(t('dx_lots_title'))}</h3>
+  {!!edit.station_code&&<section className="production-section"><h3>{uiTitle(t('dx_lots_title'))}</h3>
    {(edit.raw_material_lots||[]).map((lot,index)=><div key={index} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,alignItems:'end',marginBottom:10}}>
     {['part_number','lot_number','quantity'].map((key,i)=><CatalogInput key={key} label={uiTitle(t(['dx_lots_part','dx_lots_number','dx_lots_qty'][i]))} value={lot[key]??''} maxLength={key==='quantity'?19:120} inputMode={key==='quantity'?'decimal':'text'} onChange={ev=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,[key]:key==='quantity'?ev.target.value.replace(',','.'):ev.target.value}:r)}))}/>)}
     <button type="button" className="production-omit-control" aria-label={t('dx_lots_remove')} title={t('dx_lots_remove')} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.filter((_,j)=>j!==index)}))}>×</button>

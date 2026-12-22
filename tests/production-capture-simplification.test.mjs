@@ -51,3 +51,10 @@ const b=changeDailyStation(a,'B',{...options,configured:['b']});assert.equal(b.s
 const c=changeDailyStation(b,'C',options);assert.equal(c.live_run_id,'run-c');assert.equal(c.station_code,'C');assert.equal(c.item_id,'c');assert.notEqual(c.id,b.id);
 assert.equal(changeDailyStation(a,'B',{...options,locked:true}),a);assert.equal(changeDailyStation(c,'C',options),c);
 console.log('New daily report station switching and existing-report protection: OK');
+
+import {validateRawLots} from '../src/production/dailyDetails.mjs';
+const trace={raw_material_lots:[{part_number:'WT07CA23002A',lot_number:'232783-1-01',quantity:'56.78'}]};
+for(const machine_type of ['Forming','Assembly','Foaming / Turntable','Trim / Press','Waterjets'])assert.equal(validateRawLots(trace,{machine_type}),null);
+assert.equal(validateRawLots({raw_material_lots:[]},{machine_type:'Assembly'}),null);
+assert.equal(validateRawLots({raw_material_lots:[{...trace.raw_material_lots[0],quantity:'0'}]},{machine_type:'Assembly'}),'dx_lots_invalid');
+console.log('Optional lot capture for all workstation types: OK');
