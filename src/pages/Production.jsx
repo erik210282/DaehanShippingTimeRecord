@@ -475,7 +475,7 @@ export default function Production({access}) {
   {!!edit.station_code&&<section className="production-section"><h3>{uiTitle(t('dx_lots_title'))}</h3>
    {(edit.raw_material_lots||[]).map((lot,index)=><div key={index} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,alignItems:'end',marginBottom:10}}>
     {['part_number','lot_number','quantity'].map((key,i)=><CatalogInput key={key} label={uiTitle(t(['dx_lots_part','dx_lots_number','dx_lots_qty'][i]))} value={lot[key]??''} maxLength={key==='quantity'?19:120} inputMode={key==='quantity'?'decimal':'text'} onChange={ev=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.map((r,j)=>j===index?{...r,[key]:key==='quantity'?ev.target.value.replace(',','.'):ev.target.value}:r)}))}/>)}
-    <button type="button" className="production-omit-control" aria-label={t('dx_lots_remove')} title={t('dx_lots_remove')} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.filter((_,j)=>j!==index)}))}>×</button>
+    <BtnDanger preserveLabel intent="danger" type="button" className="production-omit-control" aria-label={t('dx_lots_remove')} title={t('dx_lots_remove')} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:current.raw_material_lots.filter((_,j)=>j!==index)}))}>×</BtnDanger>
    </div>)}
    <BtnPrimary intent="create" type="button" disabled={busy||(edit.raw_material_lots||[]).length>=80} onClick={()=>setEdit(current=>changeDailyShared(current,{raw_material_lots:[...(current.raw_material_lots||[]),blankRawLot()]}))}>+ {t('dx_lots_add')}</BtnPrimary>
   </section>}
