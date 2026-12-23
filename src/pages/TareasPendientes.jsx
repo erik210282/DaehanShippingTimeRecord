@@ -1,3 +1,5 @@
+import {productGroups} from '../serviceParts.mjs';
+import {allRows} from '../dataExport.mjs';
 import {departmentOperators} from '../shipping/departmentOperators.mjs';
 import {normalizeFirstLabel, planErrorMessage} from '../shipping/firstLabel.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
@@ -52,6 +54,7 @@ export default function TareasPendientes() {
   const [tareas, setTareas] = useState([]);
   const [actividades, setActividades] = useState({});
   const [productos, setProductos] = useState({});
+  const [serviceIds,setServiceIds]=useState(new Set()),[showService,setShowService]=useState(false);
   const [partes, setPartes] = useState({});
   const [modalAbierto, setModalAbierto] = useState(false);
   const [tareaActual, setTareaActual] = useState(null);
@@ -144,11 +147,9 @@ export default function TareasPendientes() {
 
   // Función para obtener productos
   const fetchProductos = async () => {
-    const { data, error } = await supabase
-      .from("productos")
-      .select("id, nombre, part_number, activo");
-
-    if (!error && data) {
+    try {
+      const data=await allRows(()=>supabase.from("productos").select("id, nombre, part_number, activo, service_part").order("nombre").order("id"));
+      setServiceIds(new Set(data.filter(p=>p.service_part).map(p=>p.id)));
       const prod = {};
       data.forEach((doc) => {
         if (doc.activo !== false) prod[doc.id] = doc.nombre;
@@ -158,7 +159,7 @@ export default function TareasPendientes() {
         Object.entries(prod).sort(([, a], [, b]) => a.localeCompare(b))
       );
       setProductos(ordenadas);
-    }
+    } catch(error){toast.error(error.message||t("error_loading"));}
   };
 
   const fetchOperadores = async () => {
@@ -257,6 +258,7 @@ export default function TareasPendientes() {
 
   const abrirModal = async (tarea = null) => {
     if (!tarea) {
+      setShowService(false);
       setTareaActual({
         idx: "",
         actividad: "",
@@ -285,6 +287,7 @@ export default function TareasPendientes() {
       return;
     }
 
+    setShowService((data.productos||[]).some(p=>serviceIds.has(p.producto)));
     setTareaActual({
       ...data,
       productos: data.productos || [{ producto: "", cantidad: "" }],
@@ -310,6 +313,9 @@ export default function TareasPendientes() {
     if (!vivas.length) return 1;
     return Math.max(...vivas.map((t) => t.prioridad ?? 0)) + 1;
   };
+
+  const selectedService=(tareaActual?.productos||[]).some(p=>serviceIds.has(p.producto));
+  const taskProducts=productGroups(Object.entries(productos).map(([id,nombre])=>({value:id,label:productLabel(id,nombre),service_part:serviceIds.has(id)})),showService||selectedService,t("normal_production"),t("service_part"));
 
   const guardarTarea = async () => {
     const { idx, actividad } = tareaActual;
@@ -801,7 +807,7 @@ export default function TareasPendientes() {
             }
           }}
         >
-          <h3>{tareaActual?.id ? uiTitle(t("edit_task")) : uiTitle(t("new_task"))}</h3>
+          <div style={{display:"flex",alignItems:"center",gap:18,flexWrap:"wrap"}}><h3>{tareaActual?.id ? uiTitle(t("edit_task")) : uiTitle(t("new_task"))}</h3><label style={{display:"inline-flex",alignItems:"center",gap:8}}><input type="checkbox" checked={showService||selectedService} disabled={selectedService} onChange={e=>setShowService(e.target.checked)}/>{t("service_part")}</label></div>
 
           {tareaActual && (
             <>
@@ -827,7 +833,7 @@ export default function TareasPendientes() {
               {tareaActual.productos.map((p, index) => (
                 <div key={index} style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
                   <DSSelect
-                    options={Object.entries(productos).map(([id, nombre]) => ({ value: id, label: productLabel(id, nombre) }))}
+                    options={taskProducts}
                     value={
                       p.producto && productos[p.producto] ? { value: p.producto, label: productLabel(p.producto, productos[p.producto]) } : null
                     }
@@ -1114,3 +1120,4 @@ export default function TareasPendientes() {
     </div>
   );
 }
+

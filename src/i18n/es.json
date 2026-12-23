@@ -1,4 +1,6 @@
 {
+  "normal_production": "Producción Normal",
+  "service_part": "Service Part",
   "cat_bom_tab_fg": "Productos Terminados",
   "cat_bom_tab_semi": "SEMI",
   "cat_bom_fg": "BOM – Productos Terminados",
@@ -650,3 +652,4 @@
   "mt_hint": "Los cambios de nombre actualizan máquinas y configuraciones. Los reportes históricos conservan su información.",
   "dt_output_invalid": "El producto de salida debe ser SEMI o FG."
 }
+

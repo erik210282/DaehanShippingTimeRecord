@@ -143,7 +143,7 @@ export default function ProductionLive({items,stations,supervisor,leader=false,r
   time: plan ? plan.startedAt.toTimeString().slice(0, 5) : '',
   shift_hours: plan ? plan.shiftHours : '8',
  };
- const next={...current,...defaults,station_code,turns:undefined};const ids=workstationProductIds(stations.find(s=>s.code===station_code),items);return current.action==='checkpoint'&&!current.existing?selectLiveProducts(next,ids,()=>crypto.randomUUID()):{...next,item_id:ids[0]||'',products:undefined,quantity:''};});
+ const next={...current,...defaults,station_code,turns:undefined};const ids=station_code==='SERVICE-PART'?[]:workstationProductIds(stations.find(s=>s.code===station_code),items);return current.action==='checkpoint'&&!current.existing?selectLiveProducts(next,ids,()=>crypto.randomUUID()):{...next,item_id:ids[0]||'',products:undefined,quantity:''};});
  useEffect(()=>{if(ready&&finishRun){open(finishRun,'finish',!!finishRun.finish_only);onFinishHandled?.();}},[ready,finishRun]);
  const reportEdit=c=>setEdit(checkpointEditor(c));
  const confirm=(action,payload)=>setConfirmation({action,payload});
@@ -223,6 +223,7 @@ const full=detailedTable(headers,rows,mode==='dashboard'?dashboard.rows.map(row=
  </Modal><ErrorPopup message={error} onClose={()=>setError('')}/>
  </section>;
 }
+
 
 
 

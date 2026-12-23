@@ -177,7 +177,7 @@ export default function Production({access}) {
 
  const editable=r=>r.status==='draft';
  const reviewState=machineReviewState(review,data.reports,supply.data.runs);
- const completeReport=r=>{setDailyStationLocked(true);setReview(null);setError('');const capture={...openCapture(r,data.reports,supply.data.runs),turns:r.turns??'',packaging_type:r.packaging_type||'',downtime_events:reportDowntimes(r,{forEdit:true})};const missing=dailyMissing(capture,data.reports,supply.data.runs,workstationProductIds(stationFor(r),data.items,['FG','SEMI'],[]));if(missing.length)setDailyChoice({capture,missing});else setEdit(capture);};
+ const completeReport=r=>{setDailyStationLocked(true);setReview(null);setError('');const capture={...openCapture(r,data.reports,supply.data.runs),turns:r.turns??'',packaging_type:r.packaging_type||'',downtime_events:reportDowntimes(r,{forEdit:true})};const missing=dailyMissing(capture,data.reports,supply.data.runs,r.station_code==='SERVICE-PART'?[]:workstationProductIds(stationFor(r),data.items,['FG','SEMI'],[]));if(missing.length)setDailyChoice({capture,missing});else setEdit(capture);};
 
  const filtered=useMemo(()=>data.reports.filter(r=>{
 
@@ -421,7 +421,7 @@ export default function Production({access}) {
   <fieldset disabled={busy} className="production-editor">
   <section className="production-section"><h3>{uiTitle(t('pr_identity_section'))}</h3><div className="production-form-grid">
 
-   <CatalogSelect disabled={busy||dailyStationLocked} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>changeDailyStation(current,station_code,{locked:dailyStationLocked,blank,runs:supply.data.runs,reports:data.reports,configured:workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),newId:()=>crypto.randomUUID()}))} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
+   <CatalogSelect disabled={busy||dailyStationLocked} label={uiTitle(t('pr_station'))} value={edit.station_code} onChange={station_code=>setEdit(current=>changeDailyStation(current,station_code,{locked:dailyStationLocked,blank,runs:supply.data.runs,reports:data.reports,configured:station_code==="SERVICE-PART"?[]:workstationProductIds(data.stations.find(s=>s.code===station_code),data.items),newId:()=>crypto.randomUUID()}))} options={workstationOptions(data.stations,supply.data,edit.production_date||localDate(),edit.station_code,t('ps_unscheduled_stations'))}/>
 
    <CatalogSelect multi disabled={busy||!!edit.created_at} label={uiTitle(t('inv_part'))} value={dailyProducts(edit).map(r=>r.item_id)} onChange={ids=>setEdit(current=>selectProducts(current,ids,()=>crypto.randomUUID(),supply.data.runs,data.reports))} options={data.items.filter(i=>dailyProductOptions(edit,supply.data.runs,workstationProductIds(data.stations.find(s=>s.code===edit.station_code),data.items)).includes(i.id)).map(i=>({value:i.id,label:i.part_number+' · '+i.part_name}))}/>
 
@@ -548,6 +548,7 @@ export default function Production({access}) {
  </>;
 
 }
+
 
 
 

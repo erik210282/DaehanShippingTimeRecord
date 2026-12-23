@@ -1,3 +1,4 @@
+import {normalFirst,serviceDivider} from '../serviceParts.mjs';
 import MachineBomCatalog from '../catalog/MachineBomCatalog';
 import RevisionReplacement from '../catalog/RevisionReplacement';
 import {moduleAllowed,isSupervisor} from '../access';
@@ -120,7 +121,7 @@ export default function Catalogos({ access }) {
     peso_caja_expendable: "",
     cantidad_por_caja_retornable: "",
     cantidad_por_caja_expendable: "",
-    activo: true, category:'FG', material_type:'FG',uom:'EA',minimum_quantity:'0',responsible_department:'shipping',default_location:'',locations:[],supplier_id:'',lead_time_days:'',packing_type:'',packing_weight:'',packing_weight_unit:'kg',packing_measures:'',
+    activo: true, service_part:false, category:'FG', material_type:'FG',uom:'EA',minimum_quantity:'0',responsible_department:'shipping',default_location:'',locations:[],supplier_id:'',lead_time_days:'',packing_type:'',packing_weight:'',packing_weight_unit:'kg',packing_measures:'',
   };
 
   const poDefaults = {
@@ -283,7 +284,7 @@ async function save() {
       let data=edit;
       if(tab==='productos') {
         if(!edit.part_number?.trim())throw Error(t('fill_all_fields'));
-        const shipping={...edit};
+        const shipping={...edit,service_part:edit.category==="FG"&&!!edit.service_part};
         for(const key of ["bin_type","tipo_empaque_retornable","tipo_empaque_expendable","cantidad_por_caja_retornable","cantidad_por_caja_expendable"])delete shipping[key];
         for(const key of ['peso_por_pieza','peso_caja_retornable','peso_caja_expendable'])shipping[key]=shipping[key]===''?null:shipping[key];
         data={...(edit.category==='PACKAGING'?{packing_type:edit.packing_type||null,packing_weight:edit.packing_weight===''?null:quantity(edit.packing_weight,true),packing_weight_unit:edit.packing_weight_unit||'kg',packing_measures:edit.packing_measures||null}:{}),id:edit.inventory_id,producto_id:edit.producto_id || (edit.category==='FG' && !isNew?edit.id:undefined),part_number:edit.part_number,description:edit.descripcion||edit.nombre,part_name:edit.nombre,supplier_id:edit.supplier_id||null,lead_time_days:edit.lead_time_days===''?null:Number(edit.lead_time_days),material_type:edit.material_type,uom:edit.uom,minimum_quantity:quantity(edit.minimum_quantity,true),responsible_department:edit.category==='FG'?'shipping':edit.category==='SEMI'?'production':'receiving',default_location:edit.default_location,active:edit.activo,locations:edit.locations||[],shipping};
@@ -497,7 +498,8 @@ async function save() {
 
   const filtered = useMemo(() => {
     const q = (filter || "").toLowerCase();
-    return rows.filter(r=>(!hideInactive || (r.active ?? r.activo)) && (tab!=='productos'||!typeFilter||r.category===typeFilter) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+    const visible=rows.filter(r=>(!hideInactive || (r.active ?? r.activo)) && (tab!=='productos'||!typeFilter||r.category===typeFilter) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+    return tab==='productos'?normalFirst(visible):visible;
   }, [rows, filter, hideInactive, typeFilter, tab]);
 
   // ==========================
@@ -592,8 +594,8 @@ async function save() {
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={12}>{t("no_results_found")}</td></tr>
               ) : (
-                filasPagina.map((r) => (
-                  <tr key={r.id || r.code}>
+                filasPagina.map((r,index) => (
+                  <React.Fragment key={r.id || r.code}>{tab==="productos"&&serviceDivider(r,index,filasPagina)&&<tr><td colSpan={8+((!typeFilter||typeFilter==="PACKAGING")?2:0)+(typeFilter!=="FG"&&typeFilter!=="PACKAGING"?3:0)+((!typeFilter||typeFilter==="FG")?1:0)+1} style={{background:"#e5e7eb",fontWeight:700,textAlign:"center"}}>{t("service_part")}</td></tr>}<tr>
                     {tab === "productos" && (
                       <>
                         <td>{r.nombre}</td>
@@ -681,7 +683,7 @@ async function save() {
                         </td>
                       </>
                     )}
-                  </tr>
+                  </tr></React.Fragment>
                 ))
               )}
             </tbody>
@@ -993,3 +995,4 @@ function ProductionConfiguration({mode,access}) {
   if(!reference)return <p>{t('loading')}</p>;
   return <div className="production-page production-report-surface">{mode==='targets'?<ProductionLive {...reference} supervisor reporterName={access.name} mode="targets"/>:<ProductionParameters {...reference} supervisor manage reporterName={access.name} mode="parameter-settings"/>}</div>;
 }
+

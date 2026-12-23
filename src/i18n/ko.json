@@ -1,4 +1,6 @@
 {
+  "normal_production": "일반 생산",
+  "service_part": "서비스 부품",
   "cat_bom_tab_fg": "완제품",
   "cat_bom_tab_semi": "SEMI",
   "cat_bom_fg": "BOM – 완제품",
@@ -650,3 +652,4 @@
   "mt_hint": "이름 변경 시 작업장과 설정이 업데이트됩니다. 이전 보고서의 정보는 유지됩니다.",
   "dt_output_invalid": "생산 제품은 SEMI 또는 FG여야 합니다."
 }
+

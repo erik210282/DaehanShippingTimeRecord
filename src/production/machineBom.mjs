@@ -33,7 +33,7 @@ export function expandMachinePlan(plan,data,newId){
 export function changeMachineStation(plan,key,code,data,newId){
  const old=plan.stations.find(r=>r.key===key),station=data.stations.find(s=>s.code===code);
  if(old?.station_code===code)return plan;
- return expandMachinePlan({...plan,removed_station_codes:(plan.removed_station_codes||[]).filter(s=>s!==code),stations:plan.stations.map(r=>r.key===key?{key:r.key,station_code:code,item_ids:outputIds(station,data),auto_added:false}:r)},data,newId);
+ return expandMachinePlan({...plan,removed_station_codes:(plan.removed_station_codes||[]).filter(s=>s!==code),stations:plan.stations.map(r=>r.key===key?{key:r.key,station_code:code,item_ids:code==='SERVICE-PART'?[]:outputIds(station,data),auto_added:false}:r)},data,newId);
 }
 export function changeMachineProducts(plan,key,ids,data,newId){return expandMachinePlan({...plan,stations:plan.stations.map(r=>r.key===key?{...r,item_ids:ids,manual_items:true}:r)},data,newId);}
 export function removeMachine(plan,key,data,newId){const row=plan.stations.find(r=>r.key===key);return expandMachinePlan({...plan,removed_station_codes:[...new Set([...(plan.removed_station_codes||[]),row?.station_code].filter(Boolean))],stations:plan.stations.filter(r=>r.key!==key)},data,newId);}
@@ -50,3 +50,4 @@ export function machineRouteGroups(routes){
 export function machineDependencyEdit(data,parent,routes=[]){const codes=[...new Set(routes.map(r=>r.station_code))];return {root_station_code:parent,dependency_station_codes:codes,original_codes:codes,products:Object.fromEntries(routes.map(r=>[r.station_code,r.item_ids])),versions:Object.fromEntries(data.links.filter(l=>l.root_station_code===parent).map(l=>[l.dependency_station_code,l.updated_at]))};}
 export function selectMachineDependencies(edit,codes,data){return {...edit,dependency_station_codes:codes,products:Object.fromEntries(codes.map(code=>[code,edit.products[code]??data.links.find(l=>l.root_station_code===edit.root_station_code&&l.dependency_station_code===code)?.item_ids??outputIds(data.stations.find(s=>s.code===code),data)]))};}
 export function machineDependencyPayload(edit){return {root_station_code:edit.root_station_code,dependencies:[...new Set([...edit.dependency_station_codes,...edit.original_codes])].map(code=>({dependency_station_code:code,item_ids:edit.products[code]||[],enabled:edit.dependency_station_codes.includes(code),version:edit.versions[code]}))};}
+

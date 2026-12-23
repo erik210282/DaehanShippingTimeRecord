@@ -1,4 +1,6 @@
 {
+  "normal_production": "Normal Production",
+  "service_part": "Service Part",
   "cat_bom_tab_fg": "Finished Goods",
   "cat_bom_tab_semi": "SEMI",
   "cat_bom_fg": "BOM – Finished Goods",
@@ -650,3 +652,4 @@
   "mt_hint": "Renaming updates workstations and settings. Historical reports keep their information.",
   "dt_output_invalid": "The output product must be SEMI or FG."
 }
+

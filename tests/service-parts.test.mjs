@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {isServicePart,normalFirst,serviceDivider,productGroups} from '../src/serviceParts.mjs';
+const normal={id:'N',service_part:false},exclusive={id:'S',service_part:true},nested={id:'T',productos:{service_part:true}},raw={id:'R'};
+const rows=[exclusive,normal,nested,raw], sorted=normalFirst(rows);
+assert.deepEqual(sorted.map(r=>r.id),['N','R','S','T']);
+assert.equal(rows[0],exclusive);
+assert.equal(isServicePart(nested),true);
+assert.equal(serviceDivider(sorted[2],2,sorted),true);
+assert.equal(serviceDivider(sorted[3],3,sorted),false);
+assert.equal(serviceDivider(nested,0,[nested]),true);
+assert.deepEqual(productGroups(rows,false,'Normal','Service'),[normal,raw]);
+assert.deepEqual(productGroups(rows,true,'Normal','Service'),[{label:'Normal',options:[normal,raw]},{label:'Service',options:[exclusive,nested]}]);
+console.log('Service Part mixed lists, opt-in task selection, and paged divider passed.');

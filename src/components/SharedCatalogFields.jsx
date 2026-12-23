@@ -11,8 +11,8 @@ export function catalogDefaults(kind){
 }
 export function materialLabel(type,t){return type?.builtin?t(`rc_${type.code}`):type?.name || '';}
 export function CatalogSelect({label,value,onChange,options,multi=false,disabled=false}){
- const {t}=useTranslation();
- return <label className="catalog-field"><span>{label}</span><DSSelect aria-label={uiTitle(label)} isMulti={multi} isDisabled={disabled} options={options} placeholder={t('rc_select')} value={multi?options.filter(o=>(value||[]).includes(o.value)):options.find(o=>o.value===value)||null} onChange={option=>onChange(multi?(option||[]).map(o=>o.value):option?.value||'')} styles={{container:base=>({...base,width:'100%',minWidth:0}),menuPortal:base=>({...base,zIndex:11000})}}/></label>;
+ const {t}=useTranslation();const flat=options.flatMap(o=>o.options||[o]);
+ return <label className="catalog-field"><span>{label}</span><DSSelect aria-label={uiTitle(label)} isMulti={multi} isDisabled={disabled} options={options} placeholder={t('rc_select')} value={multi?flat.filter(o=>(value||[]).includes(o.value)):flat.find(o=>o.value===value)||null} onChange={option=>onChange(multi?(option||[]).map(o=>o.value):option?.value||'')} styles={{container:base=>({...base,width:'100%',minWidth:0}),menuPortal:base=>({...base,zIndex:11000})}}/></label>;
 }
 export function SharedCatalogFields({kind,edit,setEdit,materials}){
  const {t}=useTranslation();
@@ -45,6 +45,7 @@ export function ProductCatalogFields({edit,setEdit,materials,locations,suppliers
  <CatalogInput label={uiTitle(t('rc_supplier_location'))} readOnly value={supplierAddress(suppliers.find(supplier=>supplier.id===edit.supplier_id))}/>
  <CatalogInput label={uiTitle(t('rc_lead_time'))} type="number" min="0" step="1" value={edit.lead_time_days??''} onChange={e=>setEdit({...edit,lead_time_days:e.target.value})}/></>}
  {fg && <>{input('peso_por_pieza','weight_piece',true)}{input('peso_caja_retornable','returnablebw',true)}{input('peso_caja_expendable','expendablebw',true)}</>}
- <label className="catalog-checkbox"><input type="checkbox" checked={!!edit.activo} onChange={e=>setEdit({...edit,activo:e.target.checked})}/>{t('active')}</label>
+ <div style={{display:"flex",alignItems:"center",gap:20,flexWrap:"wrap"}}><label className="catalog-checkbox"><input type="checkbox" checked={!!edit.activo} onChange={e=>setEdit({...edit,activo:e.target.checked})}/>{t('active')}</label>{fg&&<label className="catalog-checkbox"><input type="checkbox" checked={!!edit.service_part} onChange={e=>setEdit({...edit,service_part:e.target.checked})}/>{t('service_part')}</label>}</div>
  </div>;
 }
+
