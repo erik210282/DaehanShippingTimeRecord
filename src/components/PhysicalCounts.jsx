@@ -8,7 +8,7 @@ import { supabase } from '../supabase/client';
 import { CatalogInput, CatalogSelect } from './SharedCatalogFields';
 import { BtnPrimary, BtnSecondary, BtnDanger, TablePagination } from './controls';
 import '../pages/Catalogos.css';
-import { parsePhysicalCount } from '../inventory/physicalCounts';
+import { parsePhysicalCount,fgCountTemplate } from '../inventory/physicalCounts';
 registerCountFlow(i18n);
 const unwrap = async q => {const {data,error}=await q;if(error)throw error;return data;};
 export default function PhysicalCounts({items,balances,counts,packingOptions=[],access,fileRows,saveCsv,onChanged}){
@@ -30,22 +30,44 @@ export default function PhysicalCounts({items,balances,counts,packingOptions=[],
  const entered=countable.filter(i=>physical[i.id]!==undefined&&physical[i.id]!=='');
  const filtered=countable.filter(i=>(!onlyEntered||physical[i.id]!==undefined&&physical[i.id]!=='')&&[i.part_number,i.part_name,i.description].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
  const currentPage=Math.min(page,Math.max(1,Math.ceil(filtered.length/pageSize)));
- async function act(fn,success){if(busy)return;setBusy(true);setMessage('');setError('');try{await fn();await onChanged();setMessage(success);}catch(e){setError(countError(e.message,t));}finally{setBusy(false);}}
+ async function act(fn,success,showDetails=false,refresh=true){if(busy)return;setBusy(true);setMessage('');setError('');try{await fn();if(refresh)await onChanged();setMessage(success);}catch(e){setError(showDetails?e.message:countError(e.message,t));}finally{setBusy(false);}}
  function changeArea(next){setArea(next);setPage(1);setMessage('');setError('');if(can('inventory'))setDepartment('inventory');else setDepartment(next==='FG'?'shipping':next==='WIP'?'production':next==='HOLD'?'quality':'receiving');}
  async function upload(file){
-  const source=await fileRows(file,undefined,t),next=parsePhysicalCount(source,countable,t);
+  const source=await fileRows(file,undefined,t),next=parsePhysicalCount(source,countable,t,{area,packingOptions,quantity:qty});
   setPhysical(next);setOnlyEntered(true);setPage(1);setMessage(t('inv_count_rows_loaded',{count:Object.keys(next).length}));
  }
+ async function downloadTemplate(){
+  if(area!=='FG'){saveCsv('physical_count_template.csv',countable.map(i=>({'Part Number':i.part_number,Name:i.part_name||i.description,Unit:i.uom,'Physical Quantity':''})));return;}
+  const {headers,rows}=fgCountTemplate(countable,packingOptions,qty);
+  const {default:ExcelJS}=await import('exceljs');
+  const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Finished Goods',{views:[{state:'frozen',xSplit:2,ySplit:1}]});
+  sheet.columns=headers.map(header=>({header,key:header,width:header==='Name'?32:header==='Part Number'?22:header==='Unit'?10:header.includes('Pieces/Box')?19:header.includes('Boxes')?17:20}));
+  sheet.addRows(rows);sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:headers.length}};
+  const header=sheet.getRow(1);header.height=34;header.eachCell(cell=>{cell.font={bold:true,color:{argb:'FFFFFFFF'}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF24354B'}};cell.alignment={vertical:'middle',horizontal:'center',wrapText:true};});
+  for(let row=2;row<=sheet.rowCount;row++)for(let col=1;col<=headers.length;col++){
+   const key=headers[col-1],cell=sheet.getCell(row,col);
+   if(key==='Part Number')cell.numFmt='@';
+   if(key==='Physical Quantity'||key.includes(' Boxes')&&!key.includes('Pieces/Box')){
+    const capacity=key==='Physical Quantity'?true:rows[row-2][key.replace('Boxes','Pieces/Box')];
+    cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:capacity?'FFFFF2CC':'FFE5E7EB'}};
+    if(capacity)cell.dataValidation={type:'whole',operator:'greaterThanOrEqual',allowBlank:true,formulae:[0],showErrorMessage:true,error:'Enter a whole number of zero or more.'};
+   }
+   else if(key.includes('Pieces/Box')||key==='Current Quantity')cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE5E7EB'}};
+   if(col>3)cell.alignment={horizontal:'center'};
+  }
+  const buffer=await workbook.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a=document.createElement('a');a.href=url;a.download='physical_count_FG_template.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
  return <section className="inv-card catalog-page">
-  <h2>{uiTitle(t('inv_counts_title'))}</h2><p className="inv-muted">{t('inv_count_batch_hint')}</p>{area==='FG'&&<p className="inv-muted">{t('inv_packing_count_hint')}</p>}
+  <h2>{uiTitle(t('inv_counts_title'))}</h2><p className="inv-muted">{t('inv_count_batch_hint')}</p>{area==='FG'&&<p className="inv-muted">{t('inv_packing_count_hint')} {t('inv_packing_template_hint')}</p>}
   <div className="catalog-fields">
    <CatalogSelect disabled={busy} label={uiTitle(t('inv_area'))} value={area} onChange={changeArea} options={['RAW','FG','PACKAGING','WIP','HOLD'].map(a=>({value:a,label:t('inv_area_'+a)}))}/>
    <CatalogSelect disabled={busy} label={uiTitle(t('inv_department'))} value={department} onChange={v=>{setDepartment(v);setPage(1);}} options={['inventory','receiving','shipping','production','quality'].filter(d=>can(d)).map(d=>({value:d,label:t('inv_dept_'+d)}))}/>
    <CatalogInput label={uiTitle(t('search'))} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
   </div>
   <div className="catalog-actions">
-   <BtnSecondary intent="neutral" disabled={busy} onClick={()=>saveCsv('physical_count_template.csv',countable.map(i=>({'Part Number':i.part_number,Name:i.part_name||i.description,Unit:i.uom,'Physical Quantity':''})))}>{t('inv_download_template')}</BtnSecondary>
-   <label className="inv-file">{t('inv_upload_count')}<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)act(()=>upload(f),t('count_preview_ready'));}}/></label>
+   <BtnSecondary intent="neutral" disabled={busy} onClick={()=>act(downloadTemplate,'',true,false)}>{t('inv_download_template')}</BtnSecondary>
+   <label className="inv-file">{t('inv_upload_count')}<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)act(()=>upload(f),t('count_preview_ready'),true,false);}}/></label>
    <BtnSecondary intent="neutral" disabled={busy} onClick={()=>{if(entered.length&&!window.confirm(t('count_discard')))return;setPhysical({});setOnlyEntered(false);}}>{t('count_clear')}</BtnSecondary>
    <label className="catalog-checkbox"><input type="checkbox" checked={onlyEntered} onChange={e=>{setOnlyEntered(e.target.checked);setPage(1);}}/>{t('count_only_entered')}</label>
   </div>
