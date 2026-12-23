@@ -134,6 +134,7 @@ function continuationPages(original,model){
  const notes=original.querySelector('.daily-right-notes');
  addText('Downtime description',notes?.querySelector('.daily-formula')?.textContent);
  for(const note of notes?.querySelectorAll('p')||[])addText('Downtime description',note.textContent);
+ for(const note of original.querySelectorAll('.daily-report-notes p'))addText('Notes',note.textContent);
  original.remove();
  return pages;
 }
