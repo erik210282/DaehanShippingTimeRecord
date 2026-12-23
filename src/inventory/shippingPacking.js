@@ -4,6 +4,33 @@ export function blankAllocation(boxes='') {return {boxes:String(boxes),option_id
 export function allocationsFor(line,draft) {
  return draft[line.id] || line.allocations || [blankAllocation(line.cantidad_cajas)];
 }
+// Each change redistributes boxes within a shipping line. A blank input is allowed
+// while typing, but cannot be saved. Snapshots for edited rows are resolved again.
+const qty=row=>Math.max(0,Math.trunc(Number(row.boxes)||0));
+const edited=(row,boxes)=>({boxes:String(boxes),option_id:row.option_id||'',material_id:row.material_id||''});
+export function redistributeBoxes(line,rows,index,value){
+ if(value==='')return rows.map((row,i)=>i===index?edited(row,''):row);
+ const total=Number(line.cantidad_cajas),n=rows.length;
+ if(!Number.isInteger(total)||total<n||index<0||index>=n)return rows;
+ const target=Math.max(1,Math.min(total-n+1,Math.trunc(Number(value)||1)));
+ const amounts=rows.map((row,i)=>i===index?target:Math.max(1,qty(row)));
+ let delta=total-amounts.reduce((a,b)=>a+b,0);
+ const others=amounts.map((_,i)=>i).filter(i=>i!==index);
+ if(!others.length)amounts[index]=total;
+ else if(delta>0)amounts[others[0]]+=delta;
+ else for(const i of others){const take=Math.min(amounts[i]-1,-delta);amounts[i]-=take;delta+=take;if(delta===0)break;}
+ return rows.map((row,i)=>qty(row)===amounts[i]&&String(row.boxes)!==''?row:edited(row,amounts[i]));
+}
+export function splitBoxes(line,rows){
+ const total=Number(line.cantidad_cajas);if(rows.length>=total||rows.length<1)return rows;
+ const next=[...rows,blankAllocation(1)];
+ return redistributeBoxes(line,next,next.length-1,1);
+}
+export function removeBoxes(line,rows,index){
+ if(rows.length<=1)return rows;
+ const next=rows.filter((_,i)=>i!==index);
+ return redistributeBoxes(line,next,0,Math.max(1,qty(next[0])+qty(rows[index])));
+}
 export function packingTotal(rows) {return rows.reduce((total,row)=>total+Number(row.boxes||0)*Number(row.pieces_per_box||0),0);}
 export function packingWeight(row){
  const boxes=Number(row.boxes),capacity=Number(row.pieces_per_box);
@@ -61,11 +88,12 @@ export function useShippingPacking(client,idx) {
  },[client,idx]);
  useEffect(()=>{reload();return()=>{epoch.current++;};},[reload]);
  const change=(line,index,patch)=>setDraft(previous=>{
-  const rows=allocationsFor(line,previous).map((row,i)=>i===index?{boxes:row.boxes,option_id:row.option_id,material_id:row.material_id,...patch}:row);
+  const current=allocationsFor(line,previous);
+  const rows=Object.prototype.hasOwnProperty.call(patch,'boxes')?redistributeBoxes(line,current,index,patch.boxes):current.map((row,i)=>i===index?{boxes:row.boxes,option_id:row.option_id,material_id:row.material_id,...patch}:row);
   return {...previous,[line.id]:rows};
  });
- const add=line=>setDraft(previous=>({...previous,[line.id]:[...allocationsFor(line,previous),blankAllocation()]}));
- const remove=(line,index)=>setDraft(previous=>({...previous,[line.id]:allocationsFor(line,previous).filter((_,i)=>i!==index)}));
+ const add=line=>setDraft(previous=>({...previous,[line.id]:splitBoxes(line,allocationsFor(line,previous))}));
+ const remove=(line,index)=>setDraft(previous=>({...previous,[line.id]:removeBoxes(line,allocationsFor(line,previous),index)}));
  const valid=!!context?.lines.length && context.lines.every(line=>{
   // An existing snapshot can still be used after its BOM was archived.
   if(!draft[line.id]&&line.allocations?.every(row=>row.pieces_per_box!=null))return line.allocations.reduce((sum,a)=>sum+Number(a.boxes),0)===Number(line.cantidad_cajas);

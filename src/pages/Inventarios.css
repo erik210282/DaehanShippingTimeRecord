@@ -85,3 +85,31 @@
 .inv-dispatch-status.is-missing_lines{background:#f3f4f6;color:#475569}
 .inv-dispatch .table-pagination{flex-wrap:wrap}
 @media(max-width:700px){.inv-page .inv-dispatch-toolbar>.catalog-field{width:100%;flex-basis:100%}.inv-page .inv-dispatch-toolbar>button{flex:1 1 140px}}
+
+/* Compact inventory tables: text columns retain readable widths; quantities align centrally. */
+.inv-page .inv-table-wrap table{width:auto;max-width:100%;table-layout:auto}
+.inv-page .inv-table-wrap :is(th,td){padding:9px 12px;vertical-align:middle;text-align:center;line-height:1.35}
+.inv-page .inv-table-wrap th{max-width:155px;white-space:normal;word-break:normal;overflow-wrap:normal}
+.inv-page .inv-table-wrap .inv-number{min-width:72px;white-space:nowrap;text-align:center!important}
+.inv-page .inv-stock-table :is(th,td):is(:nth-child(1),:nth-child(2)){text-align:left}
+.inv-page .inv-stock-table td:first-child{white-space:nowrap;min-width:125px}
+.inv-page .inv-stock-table td:nth-child(2){min-width:170px;max-width:360px;white-space:normal}
+.inv-page .inv-stock-table.is-fg :is(th,td):nth-child(n+3):nth-child(-n+8){text-align:center!important;min-width:74px}
+.inv-page .inv-stock-table.is-other :is(th,td):nth-child(n+3):nth-child(-n+6){text-align:center!important;min-width:68px}
+.inv-page .inv-dispatch-table td:nth-child(1){min-width:80px}
+.inv-page .inv-dispatch-table td:nth-child(2){min-width:110px}
+.inv-page .inv-dispatch-table td:nth-child(3){min-width:100px}
+.inv-page .inv-dispatch-table .inv-part-cell{min-width:220px;max-width:460px;text-align:left;white-space:normal;overflow-wrap:normal}
+.inv-page .inv-dispatch-table .inv-part-cell>div+div{margin-top:5px}
+.inv-page .inv-dispatch-table td:nth-child(5){min-width:65px;text-align:center!important}
+.inv-page .inv-dispatch-table td:nth-child(6){min-width:120px}
+.inv-page .inv-dispatch-table td:last-child button{white-space:normal;min-height:38px}
+.inv-page .inv-packing-editor{border:1px solid #dbe4f0;border-radius:10px;padding:14px;margin:12px 0}
+.inv-page .inv-editor-actions{display:flex;gap:10px;flex-wrap:wrap}
+.inv-page .inv-quality-table :is(th,td):first-child{text-align:left;min-width:190px;max-width:360px}
+.inv-page .inv-quality-table td:first-child small{display:block;margin-top:5px;white-space:normal}
+.inv-page .inv-quality-table td:last-child>div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.inv-page .inv-quality-action{padding:16px;margin:12px 0;border:1px solid #dbe4f0;border-radius:10px;background:#f8fafc}
+.inv-page .inv-quality-action form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
+.inv-page .inv-quality-action form .catalog-field{margin:0;max-width:180px}
+.inv-page .inv-quality-action form button{height:44px;min-height:44px;margin:0}
