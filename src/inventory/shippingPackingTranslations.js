@@ -72,4 +72,5 @@ const messages={
     "sp_dimensions_required": "BOM 포장 구성에 전체 포장의 외부 치수를 입력하세요."
   }
 };
+const dimensionWords={en:{sp_dimensions_automatic:'Use configured dimensions',sp_dimensions_reason:'Used on the BOL for the complete package, including the pallet. Leave blank if the existing package or material dimensions are correct.'},es:{sp_dimensions_automatic:'Usar dimensiones configuradas',sp_dimensions_reason:'Se usa en el BOL para el empaque completo, incluyendo el pallet. Déjalo vacío si las dimensiones del empaque o material ya son correctas.'},ko:{sp_dimensions_automatic:'기존 치수 사용',sp_dimensions_reason:'팔레트를 포함한 전체 포장 치수로 BOL에 사용됩니다. 기존 포장 또는 자재 치수가 맞으면 비워 두세요.'}};for(const lang of Object.keys(messages))Object.assign(messages[lang],dimensionWords[lang]);
 export function registerShippingPacking(i18n){for(const [lang,resources] of Object.entries(messages))i18n.addResourceBundle(lang,"translation",resources,true,true);}

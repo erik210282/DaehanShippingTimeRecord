@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const moduleFrom=async path=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(path,import.meta.url),'utf8')).toString('base64'));
+const {countGroups,validCountLine,updateCountBoxes,packingCountSummary}=await moduleFrom('../src/inventory/countFlow.js');
+const item={id:'a',part_number:'1586486-85-C',part_name:'MS Headliner',uom:'EA'};
+const option={item_id:'a',packing_type:'expendable',pieces_per_box:1,boxes_per_pallet:4};
+let capture=updateCountBoxes(undefined,option,'461',1846,[option]);
+const line=()=>countGroups({'inventory:FG':{a:capture}})[0].lines[0];
+assert.equal(line().packing[0].boxes,1844);assert.equal(line().packing[0].count_breakdown[0].units,461);assert.equal(packingCountSummary(capture).remaining,2);assert(validCountLine(line()));
+capture=updateCountBoxes(capture,option,'462',1846,[option]);assert(!validCountLine(line()));
+capture=updateCountBoxes(capture,option,'1.5',1846,[option]);assert(!validCountLine(line()));
+const another={...option,boxes_per_pallet:8};capture=updateCountBoxes(undefined,option,'2',100,[option,another]);capture=updateCountBoxes(capture,another,'3',100,[option,another]);assert.equal(line().packing.length,1);assert.equal(line().packing[0].boxes,32);
+const {fgCountTemplate,parsePhysicalCount}=await moduleFrom('../src/inventory/physicalCounts.js');
+const {rows}=fgCountTemplate([item],[option],()=>1846);assert.equal(rows[0]['Expendable Boxes/Pallet'],4);
+const filled={...rows[0],'Expendable Pallets':461};const settings={area:'FG',packingOptions:[option],quantity:()=>1846},t=k=>k;
+const imported=parsePhysicalCount([filled],[item],t,settings);assert.equal(countGroups({'inventory:FG':imported})[0].lines[0].packing[0].boxes,1844);
+assert.throws(()=>parsePhysicalCount([{...filled,'Expendable Pallets':462}],[item],t,settings),/inv_packing_count_invalid/);
+assert.throws(()=>parsePhysicalCount([{...filled,'Expendable Boxes/Pallet':3}],[item],t,settings),/inv_packing_count_invalid/);
+assert.throws(()=>parsePhysicalCount([{...filled,'Expendable Boxes':2}],[item],t,settings),/inv_packing_count_invalid/);
+assert.throws(()=>parsePhysicalCount([{'Part Number':item.part_number,'Expendable Pieces/Box':1,'Expendable Boxes':461}],[item],t,settings),/inv_packing_count_invalid/);
+
+console.log('FG full pallet count tests passed');

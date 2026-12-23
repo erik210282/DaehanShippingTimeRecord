@@ -1,7 +1,7 @@
 import {countCsvRows} from '../businessCsv.mjs';
 import {uiTitle} from './actionTheme.mjs';
 import i18n from '../i18n/i18n';
-import {countGroups,countError,registerCountFlow,physicalValue,countOptionKey,updateCountBoxes,updateCountTotal,packingCountSummary,validCountLine} from '../inventory/countFlow';
+import {countGroups,countError,registerCountFlow,physicalValue,countOptionKey,countInputLabel,countMultiplier,updateCountBoxes,updateCountTotal,packingCountSummary,validCountLine} from '../inventory/countFlow';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../supabase/client';
@@ -23,7 +23,7 @@ export default function PhysicalCounts({items,balances,counts,packingOptions=[],
  const submitted=counts.filter(c=>c.status==='submitted'),reviewable=submitted.filter(c=>can(c.department,true));
  const pending=reviewable.length?reviewable:submitted,pendingDepartments=pending.length?['all']:[];
  const qty=id=>Number(balances.find(b=>b.item_id===id&&b.area===area)?.quantity||0);
- const optionsFor=id=>packingOptions.filter(o=>o.item_id===id).sort((a,b)=>a.packing_type.localeCompare(b.packing_type)||a.pieces_per_box-b.pieces_per_box);
+ const optionsFor=id=>packingOptions.filter(o=>o.item_id===id).sort((a,b)=>a.packing_type.localeCompare(b.packing_type)||a.pieces_per_box-b.pieces_per_box||countMultiplier(a)-countMultiplier(b));
  const fmt=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:6});
  const category=area==='WIP'?'SEMI':area;
  const countable=items.filter(i=>i.active&&(area==='HOLD'?balances.some(b=>b.item_id===i.id&&b.area==='HOLD'):(area==='WIP'?['FG','SEMI'].includes(i.category):i.category===category))&&(department==='inventory'||(area==='HOLD'?department==='quality':area==='WIP'?department==='production':i.responsible_department===department)));
@@ -47,12 +47,14 @@ export default function PhysicalCounts({items,balances,counts,packingOptions=[],
   for(let row=2;row<=sheet.rowCount;row++)for(let col=1;col<=headers.length;col++){
    const key=headers[col-1],cell=sheet.getCell(row,col);
    if(key==='Part Number')cell.numFmt='@';
-   if(key==='Physical Quantity'||key.includes(' Boxes')&&!key.includes('Pieces/Box')){
-    const capacity=key==='Physical Quantity'?true:rows[row-2][key.replace('Boxes','Pieces/Box')];
+   if(key==='Physical Quantity'||/ (Boxes|Pallets)( \d+)?$/.test(key)){
+    const capKey=key.replace(/ (Boxes|Pallets)(?= |$)/,' Pieces/Box'),multKey=key.replace(/ (Boxes|Pallets)(?= |$)/,' Boxes/Pallet');
+    const m=Number(rows[row-2][multKey]||1);
+    const capacity=key==='Physical Quantity'||(!!rows[row-2][capKey]&&(/ Pallets( \d+)?$/.test(key)?m>1:m===1));
     cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:capacity?'FFFFF2CC':'FFE5E7EB'}};
     if(capacity)cell.dataValidation={type:'whole',operator:'greaterThanOrEqual',allowBlank:true,formulae:[0],showErrorMessage:true,error:'Enter a whole number of zero or more.'};
    }
-   else if(key.includes('Pieces/Box')||key==='Current Quantity')cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE5E7EB'}};
+   else if(key.includes('Pieces/Box')||key.includes('Boxes/Pallet')||key==='Current Quantity')cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE5E7EB'}};
    if(col>3)cell.alignment={horizontal:'center'};
   }
   const buffer=await workbook.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
@@ -76,7 +78,7 @@ export default function PhysicalCounts({items,balances,counts,packingOptions=[],
   <div className="table-wrap catalog-table-scroll"><table className="table inv-count-entry"><thead><tr><th>{uiTitle(t('inv_part'))}</th><th className="inv-description-cell">{uiTitle(t('name'))}</th><th>{uiTitle(t('inv_unit'))}</th><th>{uiTitle(t('inv_expected'))}</th><th>{uiTitle(t('inv_physical'))}</th><th>{uiTitle(t('inv_difference'))}</th>{area==='FG'&&<><th>{t('inv_packing_count_returnable')}</th><th>{t('inv_packing_count_expendable')}</th><th>{t('inv_packing_unclassified')}</th></>}</tr></thead><tbody>
    {filtered.slice((currentPage-1)*pageSize,currentPage*pageSize).map(i=><tr key={i.id}><td>{i.part_number}</td><td className="inv-description-cell">{i.part_name||i.description}</td><td>{i.uom}</td><td>{fmt(qty(i.id))}</td>
     <td><input aria-label={uiTitle(t('inv_physical'))+' '+i.part_number} disabled={busy} className="count-quantity" type="number" min="0" step="any" placeholder="—" value={physicalValue(physical[i.id])??''} onChange={e=>setPhysical({...physical,[i.id]:updateCountTotal(physical[i.id],e.target.value)})}/></td>
-    <td className={physical[i.id]!==undefined&&physical[i.id]!==''&&Number(physicalValue(physical[i.id]))-qty(i.id)<0?'inv-negative':''}>{physical[i.id]===undefined||physical[i.id]===''?'—':fmt(Number(physicalValue(physical[i.id]))-qty(i.id))}</td>{area==='FG'&&<>{['returnable','expendable'].map(type=><td key={type} className="inv-packing-count-cell">{optionsFor(i.id).filter(o=>o.packing_type===type).map(o=><label key={countOptionKey(o)}><span>{t('inv_packing_count_boxes',{capacity:o.pieces_per_box})}</span><input aria-label={i.part_number+' '+type+' '+o.pieces_per_box} className="count-quantity" disabled={busy} type="number" min="0" step="1" placeholder="—" value={physical[i.id]?.packing?.[countOptionKey(o)]?.boxes??''} onChange={e=>setPhysical({...physical,[i.id]:updateCountBoxes(physical[i.id],o,e.target.value,qty(i.id),optionsFor(i.id))})}/></label>)}{!optionsFor(i.id).some(o=>o.packing_type===type)&&'—'}</td>)}<td className={packingCountSummary(physical[i.id])?.remaining<0?'inv-negative':''}>{packingCountSummary(physical[i.id])?fmt(packingCountSummary(physical[i.id]).remaining):'—'}</td></>}</tr>)}
+    <td className={physical[i.id]!==undefined&&physical[i.id]!==''&&Number(physicalValue(physical[i.id]))-qty(i.id)<0?'inv-negative':''}>{physical[i.id]===undefined||physical[i.id]===''?'—':fmt(Number(physicalValue(physical[i.id]))-qty(i.id))}</td>{area==='FG'&&<>{['returnable','expendable'].map(type=><td key={type} className="inv-packing-count-cell">{optionsFor(i.id).filter(o=>o.packing_type===type).map(o=><label key={countOptionKey(o)}><span>{countInputLabel(o,t)}</span><input aria-label={i.part_number+' '+type+' '+countInputLabel(o,t)} className="count-quantity" disabled={busy} type="number" min="0" step="1" placeholder="—" value={physical[i.id]?.packing?.[countOptionKey(o)]?.boxes??''} onChange={e=>setPhysical({...physical,[i.id]:updateCountBoxes(physical[i.id],o,e.target.value,qty(i.id),optionsFor(i.id))})}/></label>)}{!optionsFor(i.id).some(o=>o.packing_type===type)&&'—'}</td>)}<td className={packingCountSummary(physical[i.id])?.remaining<0?'inv-negative':''}>{packingCountSummary(physical[i.id])?fmt(packingCountSummary(physical[i.id]).remaining):'—'}</td></>}</tr>)}
    {!filtered.length&&<tr><td colSpan={area==='FG'?9:6}>{t('no_results_found')}</td></tr>}
   </tbody></table><TablePagination totalRows={filtered.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s=>{setPageSize(s);setPage(1);}}/></div>
   <div className="catalog-actions"><BtnPrimary intent="confirm" disabled={busy||!can(department)||!totalEntered} onClick={()=>act(async()=>{
