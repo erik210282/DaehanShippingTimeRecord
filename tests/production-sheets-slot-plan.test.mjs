@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../supabase/functions/production-sheets-sync/index.ts',import.meta.url),'utf8');
+const helper=source.slice(source.indexOf('function buildSlotPlan('),source.indexOf('Deno.serve('));
+const {buildSlotPlan,sameSlots}=new Function("const blank=v=>v==null||v==='';"+helper+";return {buildSlotPlan,sameSlots};")();
+const cols=['M','O','Q','S','U'],times=[480,600,750,870,990];
+const j=(id,minute,q,c,extra={})=>({id,revision:2,quantity:q,local_minute:minute,cell_col:c,sheet_id:c?1:null,last_value:c?q:null,night:false,state:c?'done':'pending',removed:false,queued_at:id,...extra});
+const jobs=[j('1',480,122,'O',{slot_replan:true,state:'pending'}),j('2',600,280,'Q'),j('3',720,342,'S'),j('4',870,466,'U')];
+const before=[null,122,280,342,466];const plan=buildSlotPlan(jobs,cols,times,before,1,107);
+assert.deepEqual(plan.after,[122,280,342,466,null]);
+assert.deepEqual(buildSlotPlan([...jobs,j('5',990,520,null)],cols,times,before,1,107).after,[122,280,342,466,520]);
+assert.throws(()=>buildSlotPlan(jobs,cols,times,[null,999,280,342,466],1,107),/manually changed/);
+assert.deepEqual(buildSlotPlan([j('a',480,12,'M',{removed:true,last_value:null,state:'done'}),j('b',480,15,null)],cols,times,Array(5).fill(null),1,107).after,[15,null,null,null,null]);
+assert.deepEqual(buildSlotPlan([j('a',480,15,null)],cols,times,[999,null,null,null,null],1,107).after,[999,15,null,null,null]);
+assert.ok(sameSlots(plan.after,[122,280,342,466,''])&&!sameSlots(plan.before,plan.after));
+assert.deepEqual(buildSlotPlan([j('a',90,150,'AT',{night:true}),j('b',1140,20,'AN',{night:true})],['AL','AN','AP','AR','AT'],[1140,1260,1380,1530,1650],[null,20,null,null,150],1,107).after,[20,null,null,150,null]);
+console.log('7 slot-shift checks passed');
