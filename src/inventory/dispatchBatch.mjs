@@ -4,9 +4,19 @@ const words={
  fg_expendable:['Empaque Expendable','Expendable Packing','일회용 포장'],
  fg_unpacked:['Material Sin Empacar','Unpacked Material','미포장 자재'],
  fg_packing_hint:['Material sin empacar es el remanente WIP de los reportes diarios confirmados. Disponible total es el saldo FG; las diferencias de clasificación de empaque no se consideran remanentes.','Unpacked material is the WIP remainder from posted daily reports. Total available is the FG balance; packing classification discrepancies are not counted as unpacked.','미포장 자재는 확정된 일일 보고서의 재공품 잔량입니다. 총 가용 수량은 완제품 재고이며, 포장 분류 차이는 미포장 잔량에 포함되지 않습니다.'],
+ inv_semi:['Semi Producto (SEMI)','Semi-finished Goods (SEMI)','반제품 (SEMI)'],
+ inv_wip_fg_hint:['Remanente de productos terminados pendiente de empacar. Los semiproductos se muestran por separado.','Finished goods awaiting packing. Semi-finished goods are shown separately.','포장 대기 완제품 잔량입니다. 반제품은 별도로 표시됩니다.'],
+ dispatch_boxes:['Cajas','Boxes','박스'],
+ dispatch_pending:['Envíos pendientes','Pending shipments','출하 대기'],
+ dispatch_ready:['Listo para confirmar','Ready to confirm','확인 가능'],
+ dispatch_missing_bol:['Falta empaque del BOL','BOL packing missing','BOL 포장 누락'],
+ dispatch_missing_lines:['Sin líneas de envío','No shipping lines','출하 라인 없음'],
+ dispatch_load_date:['Fecha de carga','Load date','적재일'],
+ dispatch_clear:['Limpiar selección','Clear selection','선택 해제'],
+ dispatch_selected:['{{count}} seleccionados','{{count}} selected','{{count}}개 선택됨'],
  dispatch_select:['Seleccionar IDX','Select IDX','IDX 선택'],
  dispatch_date:['Fecha de salida','Ship Date','출하일'],
- dispatch_instruction:['Selecciona los IDX con LOAD finalizado y empaque guardado en el BOL. Se descontará por FIFO y tipo de empaque.','Select IDXs with completed LOAD and saved BOL packing. Stock is deducted by FIFO and packing type.','LOAD 완료 및 BOL 포장이 저장된 IDX를 선택하세요. 포장 유형별 FIFO로 재고가 차감됩니다.'],
+ dispatch_instruction:['Se muestran los IDX con LOAD finalizado y sin confirmar. Solo se pueden seleccionar los que tienen el BOL completo. El inventario se descuenta por FIFO y tipo de empaque.','All completed, unconfirmed LOAD IDXs are shown. Only IDXs with complete BOL packing can be selected. Stock is deducted by FIFO and packing type.','LOAD 완료 후 미확인 IDX를 표시합니다. BOL 포장이 완료된 IDX만 선택할 수 있으며 포장 유형별 FIFO로 재고가 차감됩니다.'],
  dispatch_missing:['{{count}} IDX sin empaque completo en el BOL.','{{count}} IDXs missing complete BOL packing.','BOL 포장이 완료되지 않은 IDX {{count}}개.'],
  dispatch_batch:['Confirmar Envíos ({{count}})','Confirm Shipments ({{count}})','출하 확인 ({{count}})'],
  dispatch_bol_required:['Falta el empaque del BOL: {{idx}}.','BOL packing is missing: {{idx}}.','BOL 포장 누락: {{idx}}.'],
@@ -14,13 +24,26 @@ const words={
  dispatch_invalid:['Selecciona de 1 a 100 IDX válidos y una fecha de salida válida.','Select 1 to 100 valid IDXs and a valid ship date.','유효한 IDX 1~100개와 출하일을 선택하세요.'],
 };
 export function registerDispatchBatch(i18n){['es','en','ko'].forEach((lang,index)=>i18n.addResourceBundle(lang,'translation',Object.fromEntries(Object.entries(words).map(([key,values])=>[key,values[index]])),true,true));}
+export function loadDate(value){
+ if(!value)return '';
+ const time=new Date(value);if(!Number.isFinite(time.getTime()))return '';
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(time);
+ const get=key=>parts.find(p=>p.type===key)?.value;return [get('year'),get('month'),get('day')].join('-');
+}
 export function pendingDispatchGroups(lines,finished,confirmed,filters={},items=[]){
- const done=new Set(confirmed.map(d=>d.idx)),loaded=new Set(finished),groups=new Map(),parts=new Set(filters.parts||[]),itemByPart=new Map(items.map(i=>[i.part_number,i.id])),search=String(filters.search||'').trim().toLowerCase();
- for(const line of lines)if(loaded.has(line.idx)&&!done.has(line.idx)){if(!groups.has(line.idx))groups.set(line.idx,[]);groups.get(line.idx).push(line);}
- return [...groups].flatMap(([idx,rows])=>{
+ const done=new Set(confirmed.map(d=>d.idx)),groups=new Map(),parts=new Set(filters.parts||[]),itemByPart=new Map(items.map(i=>[i.part_number,i.id])),search=String(filters.search||'').trim().toLowerCase();
+ for(const entry of finished){const idx=typeof entry==='string'?entry:entry?.idx;if(!idx||done.has(idx)||groups.has(idx))continue;groups.set(idx,{rows:[],date:loadDate(entry?.hora_fin)});}
+ for(const line of lines)if(groups.has(line.idx))groups.get(line.idx).rows.push(line);
+ return [...groups].flatMap(([idx,{rows,date}])=>{
   if(parts.size&&!rows.some(l=>parts.has(itemByPart.get(l.productos?.part_number))))return [];
+  if((filters.from&&(!date||date<filters.from))||(filters.to&&(!date||date>filters.to)))return [];
   if(search&&![idx,...rows.flatMap(l=>[l.productos?.part_number,l.productos?.nombre])].join(' ').toLowerCase().includes(search))return [];
-  return [{idx,ready:rows.every(l=>!!l.packing_saved_at),boxes:rows.reduce((n,l)=>n+Number(l.cantidad_cajas||0),0)}];
- });
+  const ready=rows.length>0&&rows.every(l=>!!l.packing_saved_at);
+  return [{idx,date,ready,status:ready?'ready':rows.length?'missing_bol':'missing_lines',boxes:rows.reduce((n,l)=>n+Number(l.cantidad_cajas||0),0),parts:[...new Set(rows.map(l=>l.productos?.part_number).filter(Boolean))]}];
+ }).sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(a.status==='missing_lines')-Number(b.status==='missing_lines')||b.date.localeCompare(a.date)||b.idx.localeCompare(a.idx,undefined,{numeric:true}));
+}
+export function dispatchPage(rows,page,size){
+ const total=rows.length,pages=Math.max(1,Math.ceil(total/size)),current=Math.min(Math.max(1,page),pages);
+ return {total,pages,current,rows:rows.slice((current-1)*size,current*size)};
 }
 export function dispatchBatchError(error,t){const message=String(error?.message||error||'');const match=message.match(/^(sp_bol_required|sp_confirmed|sp_invalid)(?::\s*(.*))?$/);return match?t({sp_bol_required:'dispatch_bol_required',sp_confirmed:'dispatch_confirmed',sp_invalid:'dispatch_invalid'}[match[1]],{idx:match[2]||''}):message;}
