@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {pendingDispatchGroups,dispatchBatchError} from '../src/inventory/dispatchBatch.mjs';
+import {pendingDispatchGroups,dispatchBatchError,dispatchPage} from '../src/inventory/dispatchBatch.mjs';
 const lines=[
  {idx:'IDX 1',packing_saved_at:'2026-12-22',cantidad_cajas:3,productos:{part_number:'A',nombre:'One'}},
  {idx:'IDX 1',packing_saved_at:'2026-12-22',cantidad_cajas:1,productos:{part_number:'B',nombre:'Two'}},
@@ -7,8 +7,16 @@ const lines=[
  {idx:'IDX 3',packing_saved_at:'2026-12-22',cantidad_cajas:2,productos:{part_number:'C'}},
  {idx:'IDX 4',packing_saved_at:'2026-12-22',cantidad_cajas:2,productos:{part_number:'D'}},
 ];
-const finished=['IDX 1','IDX 2','IDX 3'],confirmed=[{idx:'IDX 3'}],items=[{id:'b',part_number:'B'}];
-assert.deepEqual(pendingDispatchGroups(lines,finished,confirmed,{},items),[{idx:'IDX 1',ready:true,boxes:4},{idx:'IDX 2',ready:false,boxes:1}]);
+const finished=[{idx:'IDX 1',hora_fin:'2026-12-22T18:00:00Z'},{idx:'IDX 2',hora_fin:'2026-12-22T03:00:00Z'},{idx:'IDX 3',hora_fin:'2026-12-22T18:00:00Z'},{idx:'IDX 5',hora_fin:'2026-12-20T18:00:00Z'}],confirmed=[{idx:'IDX 3'}],items=[{id:'b',part_number:'B'}];
+const grouped=pendingDispatchGroups(lines,finished,confirmed,{},items);
+assert.deepEqual(grouped.map(({idx,status,ready,boxes,date})=>({idx,status,ready,boxes,date})),[
+ {idx:'IDX 1',status:'ready',ready:true,boxes:4,date:'2026-12-22'},
+ {idx:'IDX 2',status:'missing_bol',ready:false,boxes:1,date:'2026-12-21'},
+ {idx:'IDX 5',status:'missing_lines',ready:false,boxes:0,date:'2026-12-20'}
+]);
+assert.deepEqual(pendingDispatchGroups(lines,finished,confirmed,{from:'2026-12-22',to:'2026-12-22'},items).map(x=>x.idx),['IDX 1']);
+assert.equal(dispatchPage(grouped,10,2).current,2);
+assert.deepEqual(dispatchPage(grouped,2,2).rows.map(x=>x.idx),['IDX 5']);
 assert.deepEqual(pendingDispatchGroups(lines,finished,confirmed,{search:'One'},items).map(x=>x.idx),['IDX 1']);
 assert.equal(pendingDispatchGroups(lines,finished,confirmed,{parts:['b']},items).length,2);
 assert.equal(dispatchBatchError(Error('sp_bol_required: IDX 2'),(key,params)=>key+': '+params.idx),'dispatch_bol_required: IDX 2');
