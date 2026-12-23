@@ -2,9 +2,9 @@ import {allRows} from '../dataExport.mjs';
 import {userCsvTable} from '../businessCsv.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
 import {AppAction} from '../components/controls';
-import {registerDispatchBatch,pendingDispatchGroups,dispatchBatchError} from '../inventory/dispatchBatch.mjs';
+import {registerDispatchBatch,pendingDispatchGroups,dispatchBatchError,dispatchPage} from '../inventory/dispatchBatch.mjs';
 import {CatalogInput,CatalogSelect} from '../components/SharedCatalogFields';
-import {BtnPrimary,BtnSecondary} from '../components/controls';
+import {BtnPrimary,BtnSecondary,TablePagination} from '../components/controls';
 import {SectionPermission} from '../RoleAccess';
 import ModuleHeading from '../components/ModuleHeading';
 import { usePageSection } from '../usePageSection';
@@ -20,9 +20,9 @@ import './Inventarios.css';
 import '../production/reportLayout.css';
 
 const sections = [
- ['overview','inv_overview'],['FG','inv_area_FG'],['RAW','inv_area_RAW'],['WIP','inv_area_WIP'],['quality','inv_quality'],['PACKAGING','inv_area_PACKAGING'],['dispatch','inv_dispatch'],['counts','inv_counts'],['demand','inv_demand'],
+ ['overview','inv_overview'],['FG','inv_area_FG'],['RAW','inv_area_RAW'],['WIP','inv_area_WIP'],['SEMI','inv_semi'],['quality','inv_quality'],['PACKAGING','inv_area_PACKAGING'],['dispatch','inv_dispatch'],['counts','inv_counts'],['demand','inv_demand'],
 ];
-const areas = ['RAW', 'WIP', 'FG', 'PACKAGING', 'HOLD'];
+const areas = ['RAW', 'WIP', 'SEMI', 'FG', 'PACKAGING', 'HOLD'];
 const n = value => Number(value || 0);
 const iso = value => {
   if (value instanceof Date) return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
@@ -75,7 +75,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
   const locale = i18n.language?.startsWith('ko') ? 'ko-KR' : i18n.language?.startsWith('en') ? 'en-US' : 'es-MX';
   const fmt = value => n(value).toLocaleString('en-US',{ maximumFractionDigits: 3 });
   const sectionLabel = key => t(sections.find(section => section[0] === key)?.[1] || 'inv_overview');
-  const areaLabel = area => area==='SEMI'?t('rc_SEMI'):t(`inv_area_${area}`);
+  const areaLabel = area => area==='SEMI'?t('inv_semi'):t(`inv_area_${area}`);
   const [tab, setTab] = usePageSection(permissionDepartment, 'overview', sections.map(([key])=>key));
   const [items, setItems] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -92,10 +92,11 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
  const [filterDraft,setFilterDraft]=useState(emptyFilters),[filters,setFilters]=useState(emptyFilters);
  const matchPart=item=>(!filters.parts.length||filters.parts.includes(item.id))&&[item.part_number,item.part_name,item.description,item.default_location].join(' ').toLowerCase().includes(filters.search.trim().toLowerCase());
  const stockMatches=item=>matchPart(item)&&(filters.stock==='all'||filters.stock==='low'&&qty(item.id,tab)<=n(item.minimum_quantity)||filters.stock==='zero'&&qty(item.id,tab)===0||filters.stock==='negative'&&qty(item.id,tab)<0);
- const filterBar=(shipping=false)=><form className="catalog-toolbar report-toolbar inventory-filter-bar" onSubmit={e=>{e.preventDefault();setFilters({...filterDraft});}}><div className="report-filters"><CatalogInput label={uiTitle(t('search'))} placeholder={t('inv_filter_hint')} value={filterDraft.search} onChange={e=>setFilterDraft(v=>({...v,search:e.target.value}))}/><CatalogSelect multi label={uiTitle(t('inv_part'))} value={filterDraft.parts} onChange={parts=>setFilterDraft(v=>({...v,parts}))} options={(shipping?items.filter(i=>i.category==='FG'):stockItems(tab)).map(i=>({value:i.id,label:i.part_number+' · '+(i.part_name||i.description||'')}))}/>{shipping?<><CatalogInput type="date" label={uiTitle(t('inv_filter_from'))} value={filterDraft.from} onChange={e=>setFilterDraft(v=>({...v,from:e.target.value}))}/><CatalogInput type="date" label={uiTitle(t('inv_filter_to'))} value={filterDraft.to} onChange={e=>setFilterDraft(v=>({...v,to:e.target.value}))}/></>:<CatalogSelect label={uiTitle(t('inv_stock_filter'))} value={filterDraft.stock} onChange={stock=>setFilterDraft(v=>({...v,stock}))} options={['all','low','zero','negative'].map(value=>({value,label:t('inv_stock_'+value)}))}/>}</div><div className="report-actions"><BtnPrimary intent="neutral" type="submit">{t('search')}</BtnPrimary><BtnSecondary intent="neutral" type="button" onClick={()=>{setFilterDraft(emptyFilters());setFilters(emptyFilters());}}>{t('clear_filters')}</BtnSecondary></div></form>;
+ const filterBar=(shipping=false)=><form className="catalog-toolbar report-toolbar inventory-filter-bar" onSubmit={e=>{e.preventDefault();setFilters({...filterDraft});setPendingPage(1);setConfirmedPage(1);setStockPage(1);}}><div className="report-filters"><CatalogInput label={uiTitle(t('search'))} placeholder={t('inv_filter_hint')} value={filterDraft.search} onChange={e=>setFilterDraft(v=>({...v,search:e.target.value}))}/><CatalogSelect multi label={uiTitle(t('inv_part'))} value={filterDraft.parts} onChange={parts=>setFilterDraft(v=>({...v,parts}))} options={(shipping?items.filter(i=>i.category==='FG'):stockItems(tab)).map(i=>({value:i.id,label:i.part_number+' · '+(i.part_name||i.description||'')}))}/>{shipping?<><CatalogInput type="date" label={uiTitle(t('inv_filter_from'))} value={filterDraft.from} onChange={e=>setFilterDraft(v=>({...v,from:e.target.value}))}/><CatalogInput type="date" label={uiTitle(t('inv_filter_to'))} value={filterDraft.to} onChange={e=>setFilterDraft(v=>({...v,to:e.target.value}))}/></>:<CatalogSelect label={uiTitle(t('inv_stock_filter'))} value={filterDraft.stock} onChange={stock=>setFilterDraft(v=>({...v,stock}))} options={['all','low','zero','negative'].map(value=>({value,label:t('inv_stock_'+value)}))}/>}</div><div className="report-actions"><BtnPrimary intent="neutral" type="submit">{t('search')}</BtnPrimary><BtnSecondary intent="neutral" type="button" onClick={()=>{setFilterDraft(emptyFilters());setFilters(emptyFilters());setPendingPage(1);setConfirmedPage(1);setStockPage(1);}}>{t('clear_filters')}</BtnSecondary></div></form>;
   const [demandMode, setDemandMode] = useState('all');
  const [demandParts,setDemandParts]=useState([]);
   const [selectedIdx, setSelectedIdx] = useState([]);
+  const [pendingPage,setPendingPage]=useState(1),[pendingSize,setPendingSize]=useState(10),[confirmedPage,setConfirmedPage]=useState(1),[confirmedSize,setConfirmedSize]=useState(10),[stockPage,setStockPage]=useState(1),[stockSize,setStockSize]=useState(10);
   const [dispatchDate, setDispatchDate] = useState(today());
   const [packingBalances,setPackingBalances]=useState([]);
   const [pendingParts, setPendingParts] = useState(new Set());
@@ -122,9 +123,9 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
     setImports(imp || []); setDispatches(disp || []);
     setShippingLines(lines || []);
     if (ship?.[0]?.id && can('shipping',true)) {
-      const completed = await allRows(()=>supabase.from('actividades_realizadas').select('idx')
-        .eq('actividad',ship[0].id).eq('estado','finalizada').order('hora_fin',{ascending:false}).order('id'));
-      setFinishedIdx([...new Set((completed||[]).map(r=>r.idx))]);
+      const completed = await allRows(()=>supabase.from('actividades_realizadas').select('idx,hora_fin')
+        .in('actividad',ship.map(a=>a.id)).eq('estado','finalizada').order('hora_fin',{ascending:false}).order('id'));
+      setFinishedIdx(completed||[]);
     }
   }
   useEffect(() => { const load=()=>refresh().catch(e=>setMessage(e.message));load();return subscribeUpdates(supabase,'inventory-web',inventoryTables,load); }, []);
@@ -136,7 +137,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
     finally { setBusy(false); }
   }
   const qty = (id, area) => n(balances.find(b => b.item_id === id && b.area === (area==='SEMI'?'WIP':area))?.quantity);
-  const stockItems = area => area === 'WIP' ? items.filter(i=>['FG','SEMI'].includes(i.category)) : choose(items, area === 'WIP' ? 'FG' : area === 'PACKAGING' ? 'PACKAGING' : area === 'RAW' ? 'RAW' : area === 'FG' ? 'FG' : null);
+  const stockItems = area => area === 'WIP' ? choose(items,'FG') : choose(items, area === 'SEMI' ? 'SEMI' : area === 'PACKAGING' ? 'PACKAGING' : area === 'RAW' ? 'RAW' : area === 'FG' ? 'FG' : null);
   const verifiedAreas = new Set(counts.filter(c => c.status === 'approved').map(c => c.area));
   const warnings = items.filter(i => i.active &&
     (verifiedAreas.has(i.category==='SEMI'?'WIP':i.category) || balances.some(b => b.item_id === i.id && b.area === (i.category==='SEMI'?'WIP':i.category))) &&
@@ -202,37 +203,42 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
   const pendingGroups=pendingDispatchGroups(shippingLines,finishedIdx,dispatches,filters,items);
   const allPending=pendingDispatchGroups(shippingLines,finishedIdx,dispatches,{},items);
   const readySet=new Set(allPending.filter(x=>x.ready).map(x=>x.idx));
-  const readyOptions=allPending.filter(x=>x.ready&&(selectedIdx.includes(x.idx)||pendingGroups.some(y=>y.idx===x.idx))).map(x=>({value:x.idx,label:x.idx}));
+  const pendingSlice=dispatchPage(pendingGroups,pendingPage,pendingSize);
+  const stockSlice=dispatchPage(stockItems(tab).filter(stockMatches),stockPage,stockSize);
+  const confirmedRows=dispatches.filter(d=>(!filters.from||d.ship_date>=filters.from)&&(!filters.to||d.ship_date<=filters.to)&&(!filters.parts.length||shippingLines.some(l=>l.idx===d.idx&&filters.parts.includes(items.find(i=>i.part_number===l.productos?.part_number)?.id)))&&[d.idx,d.ship_date,...shippingLines.filter(l=>l.idx===d.idx).map(l=>l.productos?.part_number)].join(' ').toLowerCase().includes(filters.search.toLowerCase()));
+  const confirmedSlice=dispatchPage(confirmedRows,confirmedPage,confirmedSize);
+  const toggleIdx=idx=>setSelectedIdx(prev=>prev.includes(idx)?prev.filter(x=>x!==idx):prev.length<100?[...prev,idx]:prev);
   const packQty=(id,key)=>packingBalances.find(x=>x.item_id===id)?.[key];
-  const packCell=(id,key)=>{const value=packQty(id,key);return <td key={key} className={n(value)<0?'inv-negative':''}>{value==null?'—':fmt(value)}</td>;};
+  const packCell=(id,key)=>{const value=packQty(id,key);return <td key={key} className={'inv-number '+(n(value)<0?'inv-negative':'')}>{value==null?'—':fmt(value)}</td>;};
 
 
 
   return <><div className="module-department-nav">
     <ModuleHeading title={uiTitle(t(permissionDepartment==='quality'?'global_quality':'inv_title'))}/>
-    <DepartmentNav department={permissionDepartment} items={(permissionDepartment==='quality'?sections.filter(([key])=>['overview','quality','counts'].includes(key)):sections).map(([key,label])=>({key,label:t(label)}))} value={tab} onChange={key=>{setTab(key);setMessage('');setFilterDraft(emptyFilters());setFilters(emptyFilters());}} label={uiTitle(t('inv_section'))}/></div><SectionPermission department={permissionDepartment} activity={tab}><main className="inv-page module-surface">
+    <DepartmentNav department={permissionDepartment} items={(permissionDepartment==='quality'?sections.filter(([key])=>['overview','quality','counts'].includes(key)):sections).map(([key,label])=>({key,label:t(label),permissionKey:key==='SEMI'?'WIP':key}))} value={tab} onChange={key=>{setTab(key);setStockPage(1);setPendingPage(1);setConfirmedPage(1);setMessage('');setFilterDraft(emptyFilters());setFilters(emptyFilters());}} label={uiTitle(t('inv_section'))}/></div><SectionPermission department={permissionDepartment} activity={tab==='SEMI'?'WIP':tab}><main className="inv-page module-surface">
     <div className="inv-layout">
       <div className="inv-main">
     {!!message && <p role="status" className="inv-message">{message}</p>}
 
     {tab === 'overview' && <div className="inv-grid">
       {areas.map(area => <section key={area} className="inv-card"><h2>{areaLabel(area)}</h2>
-        <strong>{balances.filter(b => b.area === area).length}</strong><small>{t('inv_parts_with_movements')}</small></section>)}
+        <strong>{balances.filter(b=>b.area===(area==='SEMI'?'WIP':area)&&(area==='WIP'?items.some(i=>i.id===b.item_id&&i.category==='FG'):area==='SEMI'?items.some(i=>i.id===b.item_id&&i.category==='SEMI'):true)).length}</strong><small>{t('inv_parts_with_movements')}</small></section>)}
       <section className="inv-card inv-wide"><h2>{uiTitle(t('inv_alerts'))}</h2>
         {!counts.some(c => c.status === 'approved') && <p>{t('inv_initial_count_pending')}</p>}
         {!warnings.length ? <p>{t('inv_no_low_stock')}</p> :
           <div className="inv-table-wrap"><table><thead><tr><th>{uiTitle(t('inv_part'))}</th><th>{uiTitle(t('inv_area'))}</th><th>{uiTitle(t('inv_balance'))}</th><th>{uiTitle(t('inv_minimum'))}</th><th>{uiTitle(t('inv_status'))}</th></tr></thead><tbody>
           {warnings.map(i => <tr key={i.id}><td>{i.part_number}</td><td>{areaLabel(i.category)}</td>
-            <td className="inv-negative">{fmt(qty(i.id,i.category))}</td><td>{fmt(i.minimum_quantity)}</td>
+            <td className="inv-negative">{fmt(qty(i.id,i.category))}</td><td className="inv-number">{fmt(i.minimum_quantity)}</td>
             <td>{t(qty(i.id,i.category) < 0 ? 'inv_negative' : qty(i.id,i.category) === 0 ? 'inv_out_of_stock' : 'inv_low_stock')}</td></tr>)}</tbody></table></div>}
       </section></div>}
 
-    {['RAW','WIP','FG','PACKAGING'].includes(tab) && <section className="inv-card">
-      <h2>{sectionLabel(tab)}</h2>{tab==='WIP'&&<p className="inv-muted">{t('inv_semi_hint')}</p>}{filterBar()}
+    {['RAW','WIP','SEMI','FG','PACKAGING'].includes(tab) && <section className="inv-card">
+      <h2>{sectionLabel(tab)}</h2>{tab==='WIP'&&<p className="inv-muted">{t('inv_wip_fg_hint')}</p>}{filterBar()}
       <p className="inv-muted">{t(tab==='FG'?'fg_packing_hint':'inv_negative_hint')}</p>
+      <TablePagination totalRows={stockSlice.total} page={stockSlice.current} pageSize={stockSize} pageSizeOptions={[10,25,50,100]} onPageChange={setStockPage} onPageSizeChange={v=>{setStockSize(v);setStockPage(1);}}/>
       <div className="inv-table-wrap"><table><thead><tr><th>{uiTitle(t('inv_part'))}</th>{tab==='FG'&&<th>{uiTitle(t('name'))}</th>}{tab!=='FG'&&<><th>{uiTitle(t('inv_description'))}</th><th>{uiTitle(t('inv_unit'))}</th></>}<th>{uiTitle(t(tab==='FG'?'fg_total':'rw_available'))}</th>{tab==='FG'&&['fg_returnable','fg_expendable','fg_unpacked'].map(key=><th key={key}>{uiTitle(t(key))}</th>)}<th>{uiTitle(t('rw_quarantine'))}</th><th>{uiTitle(t('inv_minimum'))}</th><th>{uiTitle(t('inv_location'))}</th>{tab==='RAW'&&<th>{uiTitle(t('inv_notes'))}</th>}</tr></thead>
-        <tbody>{stockItems(tab).filter(stockMatches).map(i => <tr key={i.id}><td>{i.part_number}</td>{tab==='FG'&&<td>{i.part_name||'—'}</td>}{tab!=='FG'&&<><td>{i.description}{tab==='WIP'&&<small>{t('rc_'+i.category)}</small>}</td><td>{i.uom}</td></>}
-          <td className={qty(i.id,tab)<0 ? 'inv-negative' : qty(i.id,tab)<=n(i.minimum_quantity) ? 'inv-low' : ''}>{fmt(qty(i.id,tab))}</td>{tab==='FG'&&['returnable','expendable','unpacked'].map(key=>packCell(i.id,key))}<td>{fmt(qty(i.id,'HOLD'))}</td>
+        <tbody>{stockSlice.rows.map(i => <tr key={i.id}><td>{i.part_number}</td>{tab==='FG'&&<td>{i.part_name||'—'}</td>}{tab!=='FG'&&<><td>{i.description}{tab==='WIP'&&<small>{t('rc_'+i.category)}</small>}</td><td>{i.uom}</td></>}
+          <td className={'inv-number '+(qty(i.id,tab)<0 ? 'inv-negative' : qty(i.id,tab)<=n(i.minimum_quantity) ? 'inv-low' : '')}>{fmt(qty(i.id,tab))}</td>{tab==='FG'&&['returnable','expendable','unpacked'].map(key=>packCell(i.id,key))}<td className="inv-number">{fmt(qty(i.id,'HOLD'))}</td>
           <td>{fmt(i.minimum_quantity)}</td><td>{i.default_location || '—'}</td>{tab==='RAW'&&<td>{pendingParts.has(i.part_number)?t(qty(i.id,tab)===0?'inv_ref_missing_count':'inv_ref_balance_pending'):!countedParts.has(i.part_number)&&qty(i.id,tab)===0?t('inv_ref_missing_count'):'—'}</td>}</tr>)}</tbody></table></div>
       {tab==='WIP'&&!stockItems('WIP').length&&<p className="inv-muted">{t('inv_wip_empty')}</p>}
     </section>}
@@ -253,18 +259,28 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
           <td>{t(items.some(i=>i.part_number===r.part_number) ? 'inv_linked' : 'inv_review_part')}</td></tr>)}</tbody></table></div></section>}
 
     {tab === 'counts' && <PhysicalCounts items={items} balances={balances} counts={counts} access={access} fileRows={fileRows} saveCsv={saveCsv} onChanged={refresh}/>}
-    {tab === 'dispatch' && <section className="inv-card"><h2>{uiTitle(t('inv_dispatch_title'))}</h2>{filterBar(true)}
+    {tab === 'dispatch' && <section className="inv-card inv-dispatch"><h2>{uiTitle(t('inv_dispatch_title'))}</h2>{filterBar(true)}
       <p>{t('dispatch_instruction')}</p>
-      {can('shipping',true)&&<><div className="inv-form">
-        <CatalogSelect multi label={uiTitle(t('dispatch_select'))} disabled={busy} value={selectedIdx} onChange={setSelectedIdx} options={readyOptions}/>
-        <CatalogInput type="date" label={uiTitle(t('dispatch_date'))} max={today()} value={dispatchDate} onChange={e=>setDispatchDate(e.target.value)}/>
-      </div>
-      {pendingGroups.some(x=>!x.ready)&&<p className="inv-muted">{t('dispatch_missing',{count:pendingGroups.filter(x=>!x.ready).length})}</p>}
-      <AppAction intent="confirm" disabled={busy||!dispatchDate||!selectedIdx.length||selectedIdx.length>100||selectedIdx.some(idx=>!readySet.has(idx))} onClick={()=>act(async()=>{
-       try{await unwrap(supabase.rpc('inventory_confirm_dispatch_batch',{p_idxs:selectedIdx,p_date:dispatchDate}));setSelectedIdx([]);}
-       catch(error){throw Error(dispatchBatchError(error,t));}
-      },t('inv_shipment_confirmed'))}>{t('dispatch_batch',{count:selectedIdx.length})}</AppAction></>}
-      <h3>{uiTitle(t('inv_confirmed_shipments'))}</h3>{dispatches.filter(d=>(!filters.from||d.ship_date>=filters.from)&&(!filters.to||d.ship_date<=filters.to)&&(!filters.parts.length||shippingLines.some(l=>l.idx===d.idx&&filters.parts.includes(items.find(i=>i.part_number===l.productos?.part_number)?.id)))&&[d.idx,d.ship_date,...shippingLines.filter(l=>l.idx===d.idx).map(l=>l.productos?.part_number)].join(' ').toLowerCase().includes(filters.search.toLowerCase())).map(d=><p key={d.idx}>{d.ship_date} · IDX {d.idx} · {t('inv_confirmed_at')} {new Date(d.confirmed_at).toLocaleString(locale)}</p>)}</section>}
+      {can('shipping',true)&&<>
+        <div className="inv-form inv-dispatch-toolbar">
+          <CatalogInput type="date" label={uiTitle(t('dispatch_date'))} max={today()} value={dispatchDate} onChange={e=>setDispatchDate(e.target.value)}/>
+          <AppAction intent="confirm" disabled={busy||!dispatchDate||!selectedIdx.length||selectedIdx.length>100||selectedIdx.some(idx=>!readySet.has(idx))} onClick={()=>act(async()=>{
+            try{await unwrap(supabase.rpc('inventory_confirm_dispatch_batch',{p_idxs:selectedIdx,p_date:dispatchDate}));setSelectedIdx([]);}
+            catch(error){throw Error(dispatchBatchError(error,t));}
+          },t('inv_shipment_confirmed'))}>{t('dispatch_batch',{count:selectedIdx.length})}</AppAction>
+          <BtnSecondary intent="neutral" disabled={busy||!selectedIdx.length} onClick={()=>setSelectedIdx([])}>{t('dispatch_clear')}</BtnSecondary>
+        </div>
+        <h3>{uiTitle(t('dispatch_pending'))}</h3>
+        <TablePagination totalRows={pendingSlice.total} page={pendingSlice.current} pageSize={pendingSize} pageSizeOptions={[10,25,50,100]} onPageChange={setPendingPage} onPageSizeChange={v=>{setPendingSize(v);setPendingPage(1);}}/>
+        <div className="inv-table-wrap"><table className="inv-dispatch-table"><thead><tr><th>{t('dispatch_select')}</th><th>IDX</th><th>{t('dispatch_load_date')}</th><th>{t('inv_part')}</th><th>{t('dispatch_boxes')}</th><th>{t('status')}</th></tr></thead><tbody>
+          {pendingSlice.rows.map(row=><tr key={row.idx}><td><input type="checkbox" aria-label={t('dispatch_select')+' '+row.idx} checked={selectedIdx.includes(row.idx)} disabled={busy||!row.ready||(!selectedIdx.includes(row.idx)&&selectedIdx.length>=100)} onChange={()=>toggleIdx(row.idx)}/></td><td>{row.idx}</td><td>{row.date||'—'}</td><td>{row.parts.join(' · ')||'—'}</td><td className="inv-number">{row.status==='missing_lines'?'—':fmt(row.boxes)}</td><td><span className={'inv-dispatch-status is-'+row.status}>{t('dispatch_'+row.status)}</span></td></tr>)}
+          {!pendingSlice.total&&<tr><td colSpan={6}>{t('rc_no_data')}</td></tr>}
+        </tbody></table></div>
+      </>}
+      <h3>{uiTitle(t('inv_confirmed_shipments'))}</h3>
+      <TablePagination totalRows={confirmedSlice.total} page={confirmedSlice.current} pageSize={confirmedSize} pageSizeOptions={[10,25,50,100]} onPageChange={setConfirmedPage} onPageSizeChange={v=>{setConfirmedSize(v);setConfirmedPage(1);}}/>
+      <div className="inv-table-wrap"><table className="inv-dispatch-table"><thead><tr><th>IDX</th><th>{t('dispatch_date')}</th><th>{t('inv_confirmed_at')}</th></tr></thead><tbody>{confirmedSlice.rows.map(d=><tr key={d.idx}><td>{d.idx}</td><td>{d.ship_date}</td><td>{new Date(d.confirmed_at).toLocaleString(locale)}</td></tr>)}{!confirmedSlice.total&&<tr><td colSpan={3}>{t('rc_no_data')}</td></tr>}</tbody></table></div>
+    </section>}
 
     {tab === 'quality' && <section className="inv-card"><h2>{uiTitle(t('inv_quality_title'))}</h2>
       <QualityHolds items={items} access={access}/></section>}
