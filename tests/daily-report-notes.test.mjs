@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {dailySheet} from '../src/production/dailyPrint.mjs';
+const base={station_code:'N-FOA05',production_date:'2026-12-22',start_time:'06:00',end_time:'16:30',people:2};
+const rows=[{...base,part_number:'A',part_name:'Product A',turns:118,note:'OT 80 min <check>\nSecond line'}, {...base,part_number:'B',part_name:'Product B',turns:118,note:'OT 80 min <check>\nSecond line'}];
+const model={rows,first:rows[0],events:[],codes:[],station:{name:'T/T #5'},showSpins:true,shift:'DAY SHIFT',people:2,elapsed:630,effective:555,grossLabor:21,effectiveLabor:18.5};
+const render=dailySheet(model,{facilitator:'F',supervisor:'S'},'logo');
+assert.match(render,/<th>Spins<\/th>/);
+assert.match(render,/<h2>Downtime description<\/h2>[\s\S]*?<h2>Notes<\/h2>/);
+assert.equal((render.match(/OT 80 min/g)||[]).length,1);
+assert.ok(render.includes('&lt;check&gt;\nSecond line'));
+assert.ok(!render.includes('<check>'));
+assert.ok(dailySheet({...model,showSpins:false},{},'logo').includes('<h2>Notes</h2>'));
+console.log('Daily PDF notes shown after downtime, escaped and deduplicated; Spins retained: OK');
