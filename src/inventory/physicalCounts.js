@@ -49,8 +49,9 @@ export function parsePhysicalCount(rows, items, t, {area,packingOptions=[],quant
     const boxText=text(normalized[type+'boxes'+suffix]),palletText=text(normalized[type+'pallets'+suffix]);
     if(!capacityText&&(boxText===''||boxText==='0')&&(palletText===''||palletText==='0'))continue;
     const cap=Number(capacityText),m=multiplierText===''?1:Number(multiplierText),id=keyFor(type,cap,m);
-    const entered=m>1?palletText:boxText,other=m>1?boxText:palletText,units=Number(entered);
-    if(!capacityText||!Number.isSafeInteger(m)||m<1||!optionsFor(packingOptions,item.id,type).some(o=>o.cap===cap&&o.m===m)||entered===''||(other!==''&&other!=='0')||!Number.isSafeInteger(units)||units<0||packing[id]){valid=false;break;}
+    // Once any valid packing field is entered, blank quantities for configured options count as zero.
+    const entered=m>1?palletText:boxText,other=m>1?boxText:palletText,units=entered===''?0:Number(entered);
+    if(!capacityText||!Number.isSafeInteger(m)||m<1||!optionsFor(packingOptions,item.id,type).some(o=>o.cap===cap&&o.m===m)||(other!==''&&other!=='0')||!Number.isSafeInteger(units)||units<0||packing[id]){valid=false;break;}
     packing[id]={packing_type:type,pieces_per_box:cap,boxes_per_pallet:m,boxes:String(units)};
    }
    const required=types.flatMap(type=>optionsFor(packingOptions,item.id,type).map(o=>keyFor(type,o.cap,o.m)));
@@ -69,3 +70,4 @@ export function parsePhysicalCount(rows, items, t, {area,packingOptions=[],quant
  if (!Object.keys(next).length) throw Error(t('inv_file_empty'));
  return next;
 }
+

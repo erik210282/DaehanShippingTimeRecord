@@ -16,7 +16,13 @@ assert.equal(parsed.a.physical_quantity,'1848');assert.equal(parsed.b.physical_q
 const payload=countGroups({'inventory:FG':parsed})[0].lines;
 assert(payload.every(validCountLine));assert.equal(payload[0].expected_total,1848);assert.equal(payload[1].packing.length,2);
 assert.throws(()=>parsePhysicalCount([{...a,'Expendable Boxes':55}],items,t,settings),/inv_packing_count_invalid/);
-assert.throws(()=>parsePhysicalCount([{...a,'Expendable Boxes':''}],items,t,settings),/inv_packing_count_invalid/);
+const partial=parsePhysicalCount([{...a,'Expendable Boxes':''}],items,t,settings).a;
+assert.equal(partial.packing['expendable:12'].boxes,'0');
+assert.equal(partial.packing['returnable:12'].boxes,'100');
+assert.equal(parsePhysicalCount([{...b,'Expendable Boxes':''}],items,t,settings).b.packing['expendable:1'].boxes,'0');
+assert.throws(()=>parsePhysicalCount([{...a,'Expendable Boxes':-1}],items,t,settings),/inv_packing_count_invalid/);
+assert.throws(()=>parsePhysicalCount([{...a,'Expendable Boxes':1.5}],items,t,settings),/inv_packing_count_invalid/);
+assert.throws(()=>parsePhysicalCount([{...a,'Expendable Pieces/Box':'' ,'Expendable Boxes':''}],items,t,settings),/inv_packing_count_invalid/);
 assert.throws(()=>parsePhysicalCount([{...a,'Returnable Pieces/Box':13}],items,t,settings),/inv_packing_count_invalid/);
 assert.throws(()=>parsePhysicalCount([{...a,'Current Quantity':1849}],items,t,settings),/inv_packing_count_stale/);
 assert.throws(()=>parsePhysicalCount([a,a],items,t,settings),/count_duplicate/);
@@ -25,3 +31,4 @@ assert.equal(parsePhysicalCount([{'Part Number':'A-1','Physical Quantity':5,Unit
 assert.equal(parsePhysicalCount([{...rows[0],'Physical Quantity':10}],items,t,settings).a,'10');
 assert.equal(parsePhysicalCount([{...a,'Returnable Boxes':{formula:'50+50',result:100}}],items,t,settings).a.packing['returnable:12'].boxes,'100');
 console.log('FG packing template round-trip, invalid rows, stale total, and legacy import passed');
+

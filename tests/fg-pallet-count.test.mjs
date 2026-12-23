@@ -19,4 +19,13 @@ assert.throws(()=>parsePhysicalCount([{...filled,'Expendable Boxes/Pallet':3}],[
 assert.throws(()=>parsePhysicalCount([{...filled,'Expendable Boxes':2}],[item],t,settings),/inv_packing_count_invalid/);
 assert.throws(()=>parsePhysicalCount([{'Part Number':item.part_number,'Expendable Pieces/Box':1,'Expendable Boxes':461}],[item],t,settings),/inv_packing_count_invalid/);
 
+const second={...option,pieces_per_box:9,boxes_per_pallet:1};
+const mixedSettings={...settings,packingOptions:[option,second]};
+const mixed=fgCountTemplate([item],[option,second],()=>1846).rows[0];
+const blankPallet=parsePhysicalCount([{...mixed,'Expendable Boxes 2':202}], [item],t,mixedSettings).a;
+assert.equal(blankPallet.packing['expendable:1:4'].boxes,'0');
+assert.equal(blankPallet.packing['expendable:9'].boxes,'202');
+const both=parsePhysicalCount([{...mixed,'Expendable Pallets':7,'Expendable Boxes 2':202}], [item],t,mixedSettings);
+assert.equal(countGroups({'inventory:FG':both})[0].lines[0].packing.reduce((n,p)=>n+p.boxes*p.pieces_per_box,0),1846);
 console.log('FG full pallet count tests passed');
+
