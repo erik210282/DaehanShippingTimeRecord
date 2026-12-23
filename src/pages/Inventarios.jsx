@@ -2,7 +2,7 @@ import {allRows} from '../dataExport.mjs';
 import {userCsvTable} from '../businessCsv.mjs';
 import {uiTitle} from '../components/actionTheme.mjs';
 import {AppAction} from '../components/controls';
-import {registerDispatchBatch,pendingDispatchGroups,dispatchBatchError,dispatchPage} from '../inventory/dispatchBatch.mjs';
+import {registerDispatchBatch,pendingDispatchGroups,dispatchBatchError,dispatchPage,dispatchRevisionPayload,dispatchRevisionError} from '../inventory/dispatchBatch.mjs';
 import ShippingPacking from '../components/ShippingPacking';
 import {useShippingPacking,packingError} from '../inventory/shippingPacking';
 import {registerShippingPacking} from '../inventory/shippingPackingTranslations';
@@ -103,6 +103,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
   const [packingIdx,setPackingIdx]=useState('');const packing=useShippingPacking(supabase,packingIdx);
   const [pendingPage,setPendingPage]=useState(1),[pendingSize,setPendingSize]=useState(10),[confirmedPage,setConfirmedPage]=useState(1),[confirmedSize,setConfirmedSize]=useState(10),[stockPage,setStockPage]=useState(1),[stockSize,setStockSize]=useState(10);
   const [dispatchDate, setDispatchDate] = useState(today());
+  const [revision,setRevision]=useState(null),[revisionDate,setRevisionDate]=useState(''),[revisionReason,setRevisionReason]=useState('');
   const [packingBalances,setPackingBalances]=useState([]),[packingOptions,setPackingOptions]=useState([]);
   const [pendingParts, setPendingParts] = useState(new Set());
   const [countedParts, setCountedParts] = useState(new Set());
@@ -216,6 +217,11 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
   const confirmedSlice=dispatchPage(confirmedRows,confirmedPage,confirmedSize);
   const openPacking=idx=>{setPackingIdx(idx);setMessage('');};
   const savePendingPacking=()=>act(async()=>{try{await packing.save();setSelectedIdx(prev=>prev.includes(packingIdx)||prev.length>=100?prev:[...prev,packingIdx]);setPackingIdx('');}catch(e){throw Error(packingError(e,t));}},t('sp_saved'));
+  const openRevision=(d,action)=>{setRevision({d,action});setRevisionDate(d.ship_date);setRevisionReason('');setMessage('');};
+  const submitRevision=()=>act(async()=>{
+    try{await unwrap(supabase.rpc('inventory_revise_dispatch',dispatchRevisionPayload(revision.d,revision.action,revisionDate,revisionReason)));setRevision(null);}
+    catch(e){throw Error(dispatchRevisionError(e,t));}
+  },t(revision?.action==='cancel'?'dispatch_revision_cancelled':'dispatch_revision_edited'));
   const toggleIdx=idx=>setSelectedIdx(prev=>prev.includes(idx)?prev.filter(x=>x!==idx):prev.length<100?[...prev,idx]:prev);
   const packQty=(id,key)=>packingBalances.find(x=>x.item_id===id)?.[key];
   const packCell=(id,key)=>{const value=packQty(id,key);return <td key={key} className={'inv-number '+(n(value)<0?'inv-negative':'')}>{value==null?'—':fmt(value)}</td>;};
@@ -289,7 +295,10 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
       </>}
       <h3>{uiTitle(t('inv_confirmed_shipments'))}</h3>
       <TablePagination totalRows={confirmedSlice.total} page={confirmedSlice.current} pageSize={confirmedSize} pageSizeOptions={[10,25,50,100]} onPageChange={setConfirmedPage} onPageSizeChange={v=>{setConfirmedSize(v);setConfirmedPage(1);}}/>
-      <div className="inv-table-wrap"><table className="inv-dispatch-table"><thead><tr><th>IDX</th><th>{t('dispatch_date')}</th><th>{t('inv_confirmed_at')}</th></tr></thead><tbody>{confirmedSlice.rows.map(d=><tr key={d.idx}><td>{d.idx}</td><td>{d.ship_date}</td><td>{new Date(d.confirmed_at).toLocaleString(locale)}</td></tr>)}{!confirmedSlice.total&&<tr><td colSpan={3}>{t('rc_no_data')}</td></tr>}</tbody></table></div>
+      <div className="inv-table-wrap"><table className="inv-dispatch-table"><thead><tr><th>IDX</th><th>{t('dispatch_date')}</th><th>{t('inv_confirmed_at')}</th>{can('shipping',true)&&<th>{t('actions')}</th>}</tr></thead><tbody>{confirmedSlice.rows.map(d=><tr key={d.idx}><td>{d.idx}</td><td>{d.ship_date}</td><td>{new Date(d.confirmed_at).toLocaleString(locale)}</td>{can('shipping',true)&&<td><div style={{display:'flex',gap:8,justifyContent:'center',flexWrap:'wrap'}}><BtnSecondary intent="neutral" disabled={busy} onClick={()=>openRevision(d,'edit_date')}>{t('dispatch_revision_edit')}</BtnSecondary><BtnSecondary intent="danger" disabled={busy} onClick={()=>openRevision(d,'cancel')}>{t('dispatch_revision_cancel')}</BtnSecondary></div></td>}</tr>)}{!confirmedSlice.total&&<tr><td colSpan={can('shipping',true)?4:3}>{t('rc_no_data')}</td></tr>}</tbody></table></div>
+      {can('shipping',true)&&<Modal isOpen={!!revision} onRequestClose={()=>{if(!busy)setRevision(null);}} contentLabel={revision?.d.idx+' '+t(revision?.action==='cancel'?'dispatch_revision_cancel':'dispatch_revision_edit')} portalClassName="inventory-packing-portal" className="inventory-packing-modal" overlayClassName="inventory-packing-overlay">
+       {revision&&<><header className="inventory-packing-header"><h2>{revision.d.idx} · {t(revision.action==='cancel'?'dispatch_revision_cancel':'dispatch_revision_edit')}</h2></header><div className="inventory-packing-body"><p>{t(revision.action==='cancel'?'dispatch_revision_cancel_hint':'dispatch_revision_edit_hint')}</p>{revision.action==='edit_date'&&<CatalogInput type="date" label={t('dispatch_date')} max={today()} value={revisionDate} onChange={e=>setRevisionDate(e.target.value)}/>}<CatalogInput label={t('dispatch_revision_reason')} value={revisionReason} onChange={e=>setRevisionReason(e.target.value)} maxLength={1000}/>{message&&<p role="alert" className="inv-message">{message}</p>}</div><footer className="inv-editor-actions"><AppAction intent={revision.action==='cancel'?'danger':'confirm'} disabled={busy||!revisionReason.trim()||(revision.action==='edit_date'&&(!revisionDate||revisionDate===revision.d.ship_date||revisionDate>today()))} onClick={submitRevision}>{t(revision.action==='cancel'?'dispatch_revision_confirm_cancel':'dispatch_revision_save')}</AppAction><BtnSecondary intent="neutral" disabled={busy} onClick={()=>setRevision(null)}>{t('dispatch_revision_close')}</BtnSecondary></footer></>}
+      </Modal>}
     </section>}
 
     {tab === 'quality' && <section className="inv-card"><h2>{uiTitle(t('inv_quality_title'))}</h2>
@@ -298,4 +307,5 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
     </div>
   </main></SectionPermission></>;
 }
+
 

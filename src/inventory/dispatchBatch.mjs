@@ -1,4 +1,19 @@
 const words={
+ dispatch_revision_edit:['Editar','Edit','수정'],
+ dispatch_revision_cancel:['Cancelar envío','Cancel shipment','출하 취소'],
+ dispatch_revision_close:['Cerrar','Close','닫기'],
+ dispatch_revision_reason:['Motivo (obligatorio)','Reason (required)','사유 (필수)'],
+ dispatch_revision_edit_hint:['Corrige la fecha de salida. No se modificarán las existencias. Para corregir el empaque, cancela la confirmación y edítalo en pendientes.','Correct the ship date without changing stock. To correct packing, cancel the confirmation and edit it under pending shipments.','재고 변경 없이 출하일을 수정합니다. 포장 수정은 확인을 취소한 후 출하 대기에서 진행하세요.'],
+ dispatch_revision_cancel_hint:['Las piezas se devolverán al inventario por su tipo de empaque y el IDX regresará a pendientes. El LOAD y el BOL se conservan. Confirma solo si corresponde devolver estas piezas.','Pieces will be returned to inventory by packing type and the IDX will return to pending shipments. LOAD and BOL are retained. Only confirm if the pieces should be returned.','포장 유형별로 재고가 복원되고 IDX가 출하 대기로 돌아갑니다. LOAD 및 BOL은 유지됩니다. 재고 복원이 필요한 경우에만 확인하세요.'],
+ dispatch_revision_save:['Guardar fecha','Save date','날짜 저장'],
+ dispatch_revision_confirm_cancel:['Confirmar cancelación','Confirm cancellation','취소 확인'],
+ dispatch_revision_edited:['Fecha de envío actualizada.','Ship date updated.','출하일이 수정되었습니다.'],
+ dispatch_revision_cancelled:['Confirmación cancelada. El IDX regresó a pendientes.','Confirmation canceled. IDX returned to pending shipments.','출하 확인이 취소되어 출하 대기로 돌아갔습니다.'],
+ sp_revision_invalid:['Captura una fecha válida y un motivo.','Enter a valid date and reason.','유효한 날짜와 사유를 입력하세요.'],
+ sp_revision_stale:['El envío cambió. Actualiza la página y vuelve a intentarlo.','Shipment changed. Refresh and try again.','출하 정보가 변경되었습니다. 새로 고침 후 다시 시도하세요.'],
+ sp_revision_count:['No se puede cancelar: existe un conteo físico posterior o pendiente de este producto. Revisa ese conteo con inventarios.','Cannot cancel: this product has a later or pending physical count. Review the count with inventory.','이 제품의 이후 또는 대기 중인 실사가 있어 취소할 수 없습니다. 재고 실사를 검토하세요.'],
+ sp_revision_movements:['Los movimientos del envío no coinciden. Revisa con inventarios antes de continuar.','Shipment movements do not match. Review with inventory before continuing.','출하 재고 이동이 일치하지 않습니다. 재고 담당자에게 확인하세요.'],
+
  fg_total:['Disponible Total','Total Available','총 가용 수량'],
  fg_returnable:['Empaque Retornable','Returnable Packing','반환용 포장'],
  fg_expendable:['Empaque Expendable','Expendable Packing','일회용 포장'],
@@ -58,3 +73,15 @@ export function dispatchPage(rows,page,size){
  return {total,pages,current,rows:rows.slice((current-1)*size,current*size)};
 }
 export function dispatchBatchError(error,t){const message=String(error?.message||error||'');const match=message.match(/^(sp_bol_required|sp_confirmed|sp_invalid|sp_excluded)(?::\s*(.*))?$/);return match?t({sp_bol_required:'dispatch_bol_required',sp_confirmed:'dispatch_confirmed',sp_invalid:'dispatch_invalid',sp_excluded:'dispatch_excluded'}[match[1]],{idx:match[2]||''}):message;}
+
+
+export function dispatchRevisionPayload(d,action,date,reason){
+ const note=String(reason||'').trim();
+ if(!d?.idx||!d.confirmed_at||!d.ship_date||!['edit_date','cancel'].includes(action)||!note||note.length>1000||(action==='edit_date'&&!/^\d{4}-\d{2}-\d{2}$/.test(date||'')))throw Error('sp_revision_invalid');
+ return {p_idx:d.idx,p_confirmed_at:d.confirmed_at,p_old_date:d.ship_date,p_action:action,p_date:action==='edit_date'?date:null,p_reason:note};
+}
+export function dispatchRevisionError(error,t){
+ const message=String(error?.message||error||'');
+ const key=message.match(/^sp_revision_(invalid|stale|count|movements)$/)?.[0];
+ return key?t(key):message;
+}
