@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../src/inventory/countFlow.js',import.meta.url),'utf8');
+const {countGroups,updateCountBoxes,updateCountTotal,packingCountSummary,validCountLine}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const ret={packing_type:'returnable',pieces_per_box:12},exp={packing_type:'expendable',pieces_per_box:12},opts=[ret,exp];
+let v=updateCountBoxes(undefined,ret,'100',1848,opts);
+const line=()=>countGroups({'inventory:FG':{id:v}})[0].lines[0];
+assert.equal(line().physical_quantity,1848);assert.equal(line().expected_total,1848);assert.equal(validCountLine(line()),false);
+v=updateCountBoxes(v,exp,'54',1848,opts);
+assert.deepEqual(packingCountSummary(v),{returnable:1200,expendable:648,remaining:0});assert.equal(validCountLine(line()),true);
+v=updateCountBoxes(v,exp,'55',1848,opts);assert.equal(validCountLine(line()),false);
+v=updateCountBoxes(v,exp,'0',1848,opts);assert.equal(validCountLine(line()),true);assert.equal(packingCountSummary(v).remaining,648);
+v=updateCountTotal(v,'1200');assert.equal(line().physical_quantity,1200);assert.equal(validCountLine(line()),true);
+assert.deepEqual(countGroups({'inventory:RAW':{id:'12'}})[0].lines,[{item_id:'id',physical_quantity:12}]);
+console.log('Physical FG packing count tests passed');

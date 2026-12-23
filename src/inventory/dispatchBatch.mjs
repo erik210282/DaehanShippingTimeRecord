@@ -31,6 +31,7 @@ const words={
  dispatch_batch:['Confirmar Envíos ({{count}})','Confirm Shipments ({{count}})','출하 확인 ({{count}})'],
  dispatch_bol_required:['Falta el empaque del BOL: {{idx}}.','BOL packing is missing: {{idx}}.','BOL 포장 누락: {{idx}}.'],
  dispatch_confirmed:['El IDX ya está confirmado: {{idx}}.','IDX already confirmed: {{idx}}.','이미 확인된 IDX: {{idx}}.'],
+ dispatch_excluded:['El IDX {{idx}} quedó fuera del inventario físico y no se puede descontar.','IDX {{idx}} was excluded from the physical inventory baseline and cannot be deducted.','IDX {{idx}}는 실사 기준에서 제외되어 차감할 수 없습니다.'],
  dispatch_invalid:['Selecciona de 1 a 100 IDX válidos y una fecha de salida válida.','Select 1 to 100 valid IDXs and a valid ship date.','유효한 IDX 1~100개와 출하일을 선택하세요.'],
 };
 export function registerDispatchBatch(i18n){['es','en','ko'].forEach((lang,index)=>i18n.addResourceBundle(lang,'translation',Object.fromEntries(Object.entries(words).map(([key,values])=>[key,values[index]])),true,true));}
@@ -56,4 +57,4 @@ export function dispatchPage(rows,page,size){
  const total=rows.length,pages=Math.max(1,Math.ceil(total/size)),current=Math.min(Math.max(1,page),pages);
  return {total,pages,current,rows:rows.slice((current-1)*size,current*size)};
 }
-export function dispatchBatchError(error,t){const message=String(error?.message||error||'');const match=message.match(/^(sp_bol_required|sp_confirmed|sp_invalid)(?::\s*(.*))?$/);return match?t({sp_bol_required:'dispatch_bol_required',sp_confirmed:'dispatch_confirmed',sp_invalid:'dispatch_invalid'}[match[1]],{idx:match[2]||''}):message;}
+export function dispatchBatchError(error,t){const message=String(error?.message||error||'');const match=message.match(/^(sp_bol_required|sp_confirmed|sp_invalid|sp_excluded)(?::\s*(.*))?$/);return match?t({sp_bol_required:'dispatch_bol_required',sp_confirmed:'dispatch_confirmed',sp_invalid:'dispatch_invalid',sp_excluded:'dispatch_excluded'}[match[1]],{idx:match[2]||''}):message;}

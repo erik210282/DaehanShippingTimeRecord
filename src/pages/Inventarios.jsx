@@ -12,6 +12,7 @@ import {SectionPermission} from '../RoleAccess';
 import ModuleHeading from '../components/ModuleHeading';
 import { usePageSection } from '../usePageSection';
 import React, { useEffect, useMemo, useState } from 'react';
+import Modal from 'react-modal';
 import { subscribeUpdates, inventoryTables } from '../realtime';
 import QualityHolds from '../components/QualityHolds';
 import PhysicalCounts from '../components/PhysicalCounts';
@@ -19,8 +20,8 @@ import { useTranslation } from 'react-i18next';
 import { supabase } from '../supabase/client';
 import Papa from 'papaparse';
 import DepartmentNav from '../components/DepartmentNav';
-import './Inventarios.css';
 import '../production/reportLayout.css';
+import './Inventarios.css';
 
 const sections = [
  ['overview','inv_overview'],['FG','inv_area_FG'],['RAW','inv_area_RAW'],['SEMI','inv_semi'],['WIP','inv_area_WIP'],['PACKAGING','inv_menu_packing'],['quality','inv_menu_quality'],['dispatch','inv_menu_shipping'],['counts','inv_menu_counts'],['demand','inv_demand'],
@@ -102,14 +103,14 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
   const [packingIdx,setPackingIdx]=useState('');const packing=useShippingPacking(supabase,packingIdx);
   const [pendingPage,setPendingPage]=useState(1),[pendingSize,setPendingSize]=useState(10),[confirmedPage,setConfirmedPage]=useState(1),[confirmedSize,setConfirmedSize]=useState(10),[stockPage,setStockPage]=useState(1),[stockSize,setStockSize]=useState(10);
   const [dispatchDate, setDispatchDate] = useState(today());
-  const [packingBalances,setPackingBalances]=useState([]);
+  const [packingBalances,setPackingBalances]=useState([]),[packingOptions,setPackingOptions]=useState([]);
   const [pendingParts, setPendingParts] = useState(new Set());
   const [countedParts, setCountedParts] = useState(new Set());
   useEffect(() => { setMessage(''); }, [i18n.language]);
 
   const can = (dept, supervisor = false) => access.admin || access.memberships.some(m => m.department === dept && (!supervisor || m.role === 'supervisor'));
   async function refresh() {
-    const [i, b, c, imp, ship, disp, lines, pendingRows, packs] = await Promise.all([
+    const [i, b, c, imp, ship, disp, lines, pendingRows, packs, excluded, options] = await Promise.all([
       unwrap(supabase.from('inventory_items').select('id,producto_id,part_number,part_name,description,productos(nombre,descripcion),category,uom,minimum_quantity,responsible_department,default_location,active').order('part_number')),
       unwrap(supabase.from('inventory_balances').select('item_id,area,quantity')),
       allRows(()=>supabase.from('inventory_counts').select('*,inventory_count_lines(*)').order('submitted_at', { ascending: false }).order('id')),
@@ -119,17 +120,19 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
       can('shipping',true) ? allRows(()=>supabase.from('shipping_lines').select('id,idx,producto,cantidad_cajas,packing_saved_at,productos(part_number,nombre,descripcion)').order('created_at',{ascending:false}).order('id')) : Promise.resolve([]),
       unwrap(supabase.from('inventory_reference_rows').select('part_number,status').eq('batch_key','production-files-2026-10-07').eq('kind','inventory').limit(1000)),
       unwrap(supabase.rpc('inventory_fg_packing_balance')),
+      can('shipping',true)?unwrap(supabase.rpc('inventory_dispatch_excluded_ids')):Promise.resolve([]),
+      unwrap(supabase.rpc('inventory_fg_count_options')),
     ]);
     const approvedRawParts=new Set((c||[]).filter(count=>count.area==='RAW'&&count.status==='approved').flatMap(count=>count.inventory_count_lines.map(line=>i.find(item=>item.id===line.item_id)?.part_number)));
     setPendingParts(new Set((pendingRows || []).filter(row => ['unit_conflict','missing_count'].includes(row.status)&&!approvedRawParts.has(row.part_number)).map(row => row.part_number)));
     setCountedParts(new Set([...(pendingRows || []).filter(row => row.status === 'loaded').map(row => row.part_number),...approvedRawParts]));
-    setItems((i || []).map(row=>({...row,part_name:row.productos?.nombre||row.part_name,description:row.productos?.descripcion??row.description}))); setBalances(b || []);setPackingBalances(packs||[]); setCounts(c || []);
+    setItems((i || []).map(row=>({...row,part_name:row.productos?.nombre||row.part_name,description:row.productos?.descripcion??row.description}))); setBalances(b || []);setPackingBalances(packs||[]);setPackingOptions(options||[]); setCounts(c || []);
     setImports(imp || []); setDispatches(disp || []);
     setShippingLines(lines || []);
     if (ship?.[0]?.id && can('shipping',true)) {
       const completed = await allRows(()=>supabase.from('actividades_realizadas').select('idx,hora_fin')
         .in('actividad',ship.map(a=>a.id)).eq('estado','finalizada').order('hora_fin',{ascending:false}).order('id'));
-      setFinishedIdx(completed||[]);
+      const blocked=new Set(excluded||[]);setFinishedIdx((completed||[]).filter(r=>!blocked.has(r.idx)));
     }
   }
   useEffect(() => { const load=()=>refresh().catch(e=>setMessage(e.message));load();return subscribeUpdates(supabase,'inventory-web',inventoryTables,load); }, []);
@@ -243,7 +246,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
       <p className="inv-muted">{t(tab==='FG'?'fg_packing_hint':'inv_negative_hint')}</p>
       <TablePagination totalRows={stockSlice.total} page={stockSlice.current} pageSize={stockSize} pageSizeOptions={[10,25,50,100]} onPageChange={setStockPage} onPageSizeChange={v=>{setStockSize(v);setStockPage(1);}}/>
       <div className="inv-table-wrap"><table className={'inv-stock-table '+(tab==='FG'?'is-fg':'is-other')}><thead><tr><th>{uiTitle(t('inv_part'))}</th>{tab==='FG'&&<th>{uiTitle(t('name'))}</th>}{tab!=='FG'&&<><th>{uiTitle(t('inv_description'))}</th><th>{uiTitle(t('inv_unit'))}</th></>}<th>{uiTitle(t(tab==='FG'?'fg_total':'rw_available'))}</th>{tab==='FG'&&['fg_returnable','fg_expendable','fg_unpacked'].map(key=><th key={key}>{uiTitle(t(key))}</th>)}<th>{uiTitle(t('rw_quarantine'))}</th><th>{uiTitle(t('inv_minimum'))}</th><th>{uiTitle(t('inv_location'))}</th>{tab==='RAW'&&<th>{uiTitle(t('inv_notes'))}</th>}</tr></thead>
-        <tbody>{stockSlice.rows.map(i => <tr key={i.id}><td>{i.part_number}</td>{tab==='FG'&&<td>{i.part_name||'—'}</td>}{tab!=='FG'&&<><td>{i.description}{tab==='WIP'&&<small>{t('rc_'+i.category)}</small>}</td><td>{i.uom}</td></>}
+        <tbody>{stockSlice.rows.map(i => <tr key={i.id}><td>{i.part_number}</td>{tab==='FG'&&<td className="inv-description-cell">{i.part_name||'—'}</td>}{tab!=='FG'&&<><td className="inv-description-cell">{i.description}</td><td>{i.uom}</td></>}
           <td className={'inv-number '+(qty(i.id,tab)<0 ? 'inv-negative' : qty(i.id,tab)<=n(i.minimum_quantity) ? 'inv-low' : '')}>{fmt(qty(i.id,tab))}</td>{tab==='FG'&&['returnable','expendable','unpacked'].map(key=>packCell(i.id,key))}<td className="inv-number">{fmt(qty(i.id,'HOLD'))}</td>
           <td>{fmt(i.minimum_quantity)}</td><td>{i.default_location || '—'}</td>{tab==='RAW'&&<td>{pendingParts.has(i.part_number)?t(qty(i.id,tab)===0?'inv_ref_missing_count':'inv_ref_balance_pending'):!countedParts.has(i.part_number)&&qty(i.id,tab)===0?t('inv_ref_missing_count'):'—'}</td>}</tr>)}</tbody></table></div>
       {tab==='WIP'&&!stockItems('WIP').length&&<p className="inv-muted">{t('inv_wip_empty')}</p>}
@@ -264,7 +267,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
         {demand.map((r,index) => <tr key={index}><td>{r.ship_date}</td><td>{r.po} / {r.po_line}</td><td>{r.part_number}</td><td>{r.destination}</td><td>{fmt(r.quantity)} {r.uom}</td>
           <td>{t(items.some(i=>i.part_number===r.part_number) ? 'inv_linked' : 'inv_review_part')}</td></tr>)}</tbody></table></div></section>}
 
-    {tab === 'counts' && <PhysicalCounts items={items} balances={balances} counts={counts} access={access} fileRows={fileRows} saveCsv={saveCsv} onChanged={refresh}/>}
+    {tab === 'counts' && <PhysicalCounts items={items} balances={balances} counts={counts} packingOptions={packingOptions} access={access} fileRows={fileRows} saveCsv={saveCsv} onChanged={refresh}/>}
     {tab === 'dispatch' && <section className="inv-card inv-dispatch"><h2>{uiTitle(t('inv_dispatch_title'))}</h2>{filterBar(true)}
       <p>{t('dispatch_instruction')}</p>
       {can('shipping',true)&&<>
@@ -276,7 +279,7 @@ export default function Inventarios({ access,permissionDepartment='inventory' })
           },t('inv_shipment_confirmed'))}>{t('dispatch_batch',{count:selectedIdx.length})}</AppAction>
           <BtnSecondary intent="neutral" disabled={busy||!selectedIdx.length} onClick={()=>setSelectedIdx([])}>{t('dispatch_clear')}</BtnSecondary>
         </div>
-        {packingIdx&&<div className="inv-packing-editor"><h3>{packingIdx}</h3><ShippingPacking model={packing} disabled={busy}/><div className="inv-editor-actions"><AppAction intent="confirm" disabled={busy||packing.loading||!packing.valid||packing.context?.confirmed} onClick={savePendingPacking}>{t('sp_save')}</AppAction><BtnSecondary intent="neutral" disabled={busy} onClick={()=>setPackingIdx('')}>{t('rw_cancel')}</BtnSecondary></div></div>}
+        <Modal isOpen={!!packingIdx} onRequestClose={()=>{if(!busy)setPackingIdx('');}} contentLabel={packingIdx+' '+t('sp_title')} portalClassName="inventory-packing-portal" className="inventory-packing-modal" overlayClassName="inventory-packing-overlay"><header className="inventory-packing-header"><h2>{packingIdx}</h2></header><div className="inventory-packing-body"><ShippingPacking model={packing} disabled={busy}/>{message&&<p role="alert" className="inv-message">{message}</p>}</div><footer className="inv-editor-actions"><AppAction intent="confirm" disabled={busy||packing.loading||!packing.valid||packing.context?.confirmed} onClick={savePendingPacking}>{t('sp_save')}</AppAction><BtnSecondary intent="danger" disabled={busy} onClick={()=>setPackingIdx('')}>{t('rw_cancel')}</BtnSecondary></footer></Modal>
         <h3>{uiTitle(t('dispatch_pending'))}</h3>
         <TablePagination totalRows={pendingSlice.total} page={pendingSlice.current} pageSize={pendingSize} pageSizeOptions={[10,25,50,100]} onPageChange={setPendingPage} onPageSizeChange={v=>{setPendingSize(v);setPendingPage(1);}}/>
         <div className="inv-table-wrap"><table className="inv-dispatch-table"><thead><tr><th>{t('dispatch_select')}</th><th>IDX</th><th>{t('dispatch_load_date')}</th><th>{t('inv_part')}</th><th>{t('dispatch_boxes')}</th><th>{t('status')}</th><th>{t('actions')}</th></tr></thead><tbody>
