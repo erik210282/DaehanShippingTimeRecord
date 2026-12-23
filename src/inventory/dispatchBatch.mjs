@@ -3,7 +3,7 @@ const words={
  fg_returnable:['Empaque Retornable','Returnable Packing','반환용 포장'],
  fg_expendable:['Empaque Expendable','Expendable Packing','일회용 포장'],
  fg_unpacked:['Material Sin Empacar','Unpacked Material','미포장 자재'],
- fg_packing_hint:['Material sin empacar incluye el saldo que no tiene empaque identificado. Los saldos negativos indican diferencias de registro.','Unpacked material includes stock without a recorded packing type. Negative balances indicate recording discrepancies.','미포장 자재에는 포장 유형이 기록되지 않은 재고가 포함됩니다. 음수는 기록 차이를 의미합니다.'],
+ fg_packing_hint:['Material sin empacar es el remanente WIP de los reportes diarios confirmados. Disponible total es el saldo FG; las diferencias de clasificación de empaque no se consideran remanentes.','Unpacked material is the WIP remainder from posted daily reports. Total available is the FG balance; packing classification discrepancies are not counted as unpacked.','미포장 자재는 확정된 일일 보고서의 재공품 잔량입니다. 총 가용 수량은 완제품 재고이며, 포장 분류 차이는 미포장 잔량에 포함되지 않습니다.'],
  dispatch_select:['Seleccionar IDX','Select IDX','IDX 선택'],
  dispatch_date:['Fecha de salida','Ship Date','출하일'],
  dispatch_instruction:['Selecciona los IDX con LOAD finalizado y empaque guardado en el BOL. Se descontará por FIFO y tipo de empaque.','Select IDXs with completed LOAD and saved BOL packing. Stock is deducted by FIFO and packing type.','LOAD 완료 및 BOL 포장이 저장된 IDX를 선택하세요. 포장 유형별 FIFO로 재고가 차감됩니다.'],
